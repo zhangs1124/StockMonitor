@@ -1,12 +1,17 @@
 // StockMonitor 前端主程式（Firebase JS SDK v10.14.1 + 本機 Demo 降級模式）
 import { TW_STOCK_LIST } from "./tw-stocks.js?v=1.2.0";
 
-const APP_VERSION = "v1.3.0";
-const APP_UPDATED_AT = "2027-01-01 11:30";
+const APP_VERSION = "v1.4.0";
+const APP_UPDATED_AT = "2027-01-01 11:33";
 
 const SYMBOL_REGEX = /^[0-9A-Z]{4,8}$/;
 const DEMO_STORAGE_KEY = "stockmonitor_demo_state_v1";
+const TWSE_CACHE_KEY = "stockmonitor_twse_quotes_v1";
+const TWSE_CACHE_TTL_MS = 60 * 60 * 1000; // 1 小時快取
+const TWSE_OPENAPI_URL = "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL";
 const STOCK_MAP = new Map(TW_STOCK_LIST.map((item) => [item.symbol, item]));
+let twseQuotesMap = new Map();
+let twseFetchPromise = null;
 
 // 顯示版本與更新時間
 const versionEl = document.getElementById("app-version-label");
@@ -593,6 +598,72 @@ function getStockDetailLinks(symbol, market) {
   ];
 }
 
+// 載入 TWSE 官方 OpenAPI 最新收盤價（支援 CORS *，快取 1 小時）
+async function loadTwseReferenceQuotes() {
+  if (twseQuotesMap.size > 0) return twseQuotesMap;
+  if (twseFetchPromise) return twseFetchPromise;
+
+  // 先嘗試從 localStorage 讀快取
+  try {
+    const cachedRaw = window.localStorage.getItem(TWSE_CACHE_KEY);
+    if (cachedRaw) {
+      const cached = JSON.parse(cachedRaw);
+      if (Date.now() - cached.savedAt < TWSE_CACHE_TTL_MS && Array.isArray(cached.items)) {
+        twseQuotesMap = new Map(cached.items.map((x) => [x.c, x]));
+        return twseQuotesMap;
+      }
+    }
+  } catch {
+    // 忽略快取讀取錯誤
+  }
+
+  twseFetchPromise = (async () => {
+    try {
+      const resp = await fetch(TWSE_OPENAPI_URL, { cache: "default" });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const rows = await resp.json();
+      const compact = [];
+      for (const row of rows) {
+        const code = String(row.Code || "").trim().toUpperCase();
+        const closeNum = Number(String(row.ClosingPrice || "").replace(/,/g, ""));
+        if (!code || !Number.isFinite(closeNum) || closeNum <= 0) continue;
+        const entry = {
+          c: code,
+          n: String(row.Name || "").trim(),
+          p: closeNum,
+          d: String(row.Date || "").trim()
+        };
+        compact.push(entry);
+        twseQuotesMap.set(code, entry);
+      }
+      try {
+        window.localStorage.setItem(TWSE_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), items: compact }));
+      } catch {
+        // localStorage 空間不足時忽略
+      }
+    } catch (err) {
+      console.warn("載入 TWSE 參考價格失敗：", err);
+    } finally {
+      twseFetchPromise = null;
+    }
+    return twseQuotesMap;
+  })();
+
+  return twseFetchPromise;
+}
+
+function formatTwseDate(yyyymmdd) {
+  if (!yyyymmdd || yyyymmdd.length < 7) return "";
+  // TWSE OpenAPI 回傳民國年 1160101 或西元年 20270101
+  if (yyyymmdd.length === 7) {
+    return `${Number(yyyymmdd.slice(0, 3)) + 1911}/${yyyymmdd.slice(3, 5)}/${yyyymmdd.slice(5, 7)}`;
+  }
+  if (yyyymmdd.length === 8) {
+    return `${yyyymmdd.slice(0, 4)}/${yyyymmdd.slice(4, 6)}/${yyyymmdd.slice(6, 8)}`;
+  }
+  return yyyymmdd;
+}
+
 function renderSymbolPreview(symbol, name, market) {
   const sym = String(symbol || "").trim().toUpperCase();
   if (!SYMBOL_REGEX.test(sym)) {
@@ -601,18 +672,29 @@ function renderSymbolPreview(symbol, name, market) {
   }
 
   const known = STOCK_MAP.get(sym);
-  const resolvedMarket = market && market !== "auto" ? market : known?.market || "tse";
-  const resolvedName = (name || known?.name || "").trim();
+  const twse = twseQuotesMap.get(sym);
+  const resolvedMarket = market && market !== "auto" ? market : known?.market || (twse ? "tse" : "tse");
+  const resolvedName = (name || known?.name || twse?.n || "").trim();
 
   el.previewTitle.textContent = resolvedName ? `${sym} ${resolvedName}` : sym;
   el.previewMarket.textContent = marketLabel(resolvedMarket);
 
-  // 先從目前監控清單中尋找是否已有排程抓過的最新參考價
+  // 1. 優先顯示使用者清單中排程已抓到的最新盤中價格
   const existingRule = state.rules.find((r) => (r.symbol || "").toUpperCase() === sym && r.lastPrice != null);
   if (existingRule) {
-    el.previewPrice.textContent = formatPrice(existingRule.lastPrice);
+    el.previewPrice.textContent = `${formatPrice(existingRule.lastPrice)}（排程價）`;
+  } else if (twse) {
+    const dt = formatTwseDate(twse.d);
+    el.previewPrice.textContent = dt ? `${formatPrice(twse.p)}（${dt} 收盤）` : `${formatPrice(twse.p)}（最新收盤）`;
+  } else if (twseQuotesMap.size === 0 && resolvedMarket !== "otc") {
+    el.previewPrice.textContent = "載入官方參考價中…";
+    loadTwseReferenceQuotes().then(() => {
+      if (el.ruleSymbol.value.trim().toUpperCase() === sym) {
+        renderSymbolPreview(sym, el.ruleName.value, el.ruleMarket.value);
+      }
+    });
   } else {
-    el.previewPrice.textContent = "盤中排程抓取（點下方連結看即時價）";
+    el.previewPrice.textContent = resolvedMarket === "otc" ? "上櫃標的，點下方連結看即時價" : "盤中排程抓取（點下方連結看即時價）";
   }
 
   const links = getStockDetailLinks(sym, resolvedMarket);
@@ -741,6 +823,8 @@ document.addEventListener("click", (e) => {
 function openRuleModal(rule = null) {
   el.ruleFormError.hidden = true;
   hideSuggestions();
+  // 背景預抓 TWSE 官方最新收盤參考價
+  loadTwseReferenceQuotes();
   if (rule) {
     el.ruleModalTitle.textContent = `編輯 ${rule.symbol}`;
     el.ruleId.value = rule.id;
