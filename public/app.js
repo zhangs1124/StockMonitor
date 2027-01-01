@@ -1,9 +1,18 @@
 // StockMonitor 前端主程式（Firebase JS SDK v10.14.1 + 本機 Demo 降級模式）
-import { TW_STOCK_LIST } from "./tw-stocks.js";
+import { TW_STOCK_LIST } from "./tw-stocks.js?v=1.2.0";
+
+const APP_VERSION = "v1.2.0";
+const APP_UPDATED_AT = "2027-01-01 11:26";
 
 const SYMBOL_REGEX = /^[0-9A-Z]{4,8}$/;
 const DEMO_STORAGE_KEY = "stockmonitor_demo_state_v1";
 const STOCK_MAP = new Map(TW_STOCK_LIST.map((item) => [item.symbol, item]));
+
+// 顯示版本與更新時間
+const versionEl = document.getElementById("app-version-label");
+const updatedEl = document.getElementById("app-updated-label");
+if (versionEl) versionEl.textContent = APP_VERSION;
+if (updatedEl) updatedEl.textContent = APP_UPDATED_AT;
 
 // DOM 參照
 const el = {
