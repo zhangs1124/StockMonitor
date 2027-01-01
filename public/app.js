@@ -1,7 +1,9 @@
 // StockMonitor 前端主程式（Firebase JS SDK v10.14.1 + 本機 Demo 降級模式）
+import { TW_STOCK_LIST } from "./tw-stocks.js";
 
 const SYMBOL_REGEX = /^[0-9A-Z]{4,8}$/;
 const DEMO_STORAGE_KEY = "stockmonitor_demo_state_v1";
+const STOCK_MAP = new Map(TW_STOCK_LIST.map((item) => [item.symbol, item]));
 
 // DOM 參照
 const el = {
@@ -42,6 +44,8 @@ const el = {
   ruleForm: document.getElementById("rule-form"),
   ruleId: document.getElementById("rule-id"),
   ruleSymbol: document.getElementById("rule-symbol"),
+  symbolSuggestions: document.getElementById("symbol-suggestions"),
+  symbolMatchHint: document.getElementById("symbol-match-hint"),
   ruleMarket: document.getElementById("rule-market"),
   ruleName: document.getElementById("rule-name"),
   ruleUpper: document.getElementById("rule-upper"),
@@ -524,10 +528,149 @@ el.searchInput.addEventListener("input", () => {
 });
 
 // =========================================================================
+// 台股 / ETF 智慧搜尋下拉選單與即時辨識
+// =========================================================================
+let activeSuggestionIndex = -1;
+let currentSuggestions = [];
+
+function hideSuggestions() {
+  el.symbolSuggestions.hidden = true;
+  el.ruleSymbol.setAttribute("aria-expanded", "false");
+  activeSuggestionIndex = -1;
+}
+
+function updateSymbolHint(rawValue) {
+  const cleaned = rawValue.trim().toUpperCase();
+  el.symbolMatchHint.classList.remove("is-matched", "is-unknown");
+
+  if (!cleaned) {
+    el.symbolMatchHint.textContent = "支援代號或中文關鍵字搜尋，選取後自動帶入名稱與市場別";
+    return;
+  }
+
+  const exact = STOCK_MAP.get(cleaned);
+  if (exact) {
+    el.symbolMatchHint.textContent = `✓ 已辨識：${exact.symbol} ${exact.name}（${marketLabel(exact.market)}）`;
+    el.symbolMatchHint.classList.add("is-matched");
+    return;
+  }
+
+  if (SYMBOL_REGEX.test(cleaned)) {
+    el.symbolMatchHint.textContent = `⚠ ${cleaned} 不在常見清單內；仍可儲存，盤中排程會自動查詢`;
+    el.symbolMatchHint.classList.add("is-unknown");
+    return;
+  }
+
+  el.symbolMatchHint.textContent = "請從下拉清單選擇標的，或輸入 4～8 碼英數字代號";
+}
+
+function selectStockSuggestion(item) {
+  el.ruleSymbol.value = item.symbol;
+  el.ruleName.value = item.name;
+  el.ruleMarket.value = item.market;
+  updateSymbolHint(item.symbol);
+  hideSuggestions();
+  el.ruleUpper.focus();
+}
+
+function renderSuggestions(queryText) {
+  const kw = queryText.trim().toUpperCase();
+  if (!kw) {
+    // 欄位空白時顯示熱門標的方便點選
+    currentSuggestions = TW_STOCK_LIST.slice(0, 8);
+  } else {
+    currentSuggestions = TW_STOCK_LIST.filter(
+      (item) => item.symbol.includes(kw) || item.name.toUpperCase().includes(kw)
+    ).slice(0, 10);
+  }
+
+  if (currentSuggestions.length === 0) {
+    hideSuggestions();
+    return;
+  }
+
+  activeSuggestionIndex = -1;
+  el.symbolSuggestions.innerHTML = currentSuggestions
+    .map(
+      (item, idx) => `
+      <li class="suggestion-item" role="option" data-index="${idx}" aria-selected="false">
+        <span class="suggestion-left">
+          <span class="suggestion-code">${escapeHtml(item.symbol)}</span>
+          <span class="suggestion-name">${escapeHtml(item.name)}</span>
+        </span>
+        <span class="pill ${item.market === "otc" ? "pill-peach" : "pill-lavender"}">${escapeHtml(marketLabel(item.market))}</span>
+      </li>
+    `
+    )
+    .join("");
+  el.symbolSuggestions.hidden = false;
+  el.ruleSymbol.setAttribute("aria-expanded", "true");
+}
+
+function updateActiveSuggestion() {
+  const items = el.symbolSuggestions.querySelectorAll(".suggestion-item");
+  items.forEach((node, idx) => {
+    const active = idx === activeSuggestionIndex;
+    node.classList.toggle("is-active", active);
+    node.setAttribute("aria-selected", String(active));
+    if (active) node.scrollIntoView({ block: "nearest" });
+  });
+}
+
+el.ruleSymbol.addEventListener("focus", () => {
+  renderSuggestions(el.ruleSymbol.value);
+});
+
+el.ruleSymbol.addEventListener("input", () => {
+  const val = el.ruleSymbol.value;
+  updateSymbolHint(val);
+  renderSuggestions(val);
+
+  // 若輸入的剛好是完整代號，順手帶出名稱與市場別
+  const exact = STOCK_MAP.get(val.trim().toUpperCase());
+  if (exact) {
+    if (!el.ruleName.value.trim()) el.ruleName.value = exact.name;
+    if (el.ruleMarket.value === "auto") el.ruleMarket.value = exact.market;
+  }
+});
+
+el.ruleSymbol.addEventListener("keydown", (e) => {
+  if (el.symbolSuggestions.hidden || currentSuggestions.length === 0) return;
+  if (e.key === "ArrowDown") {
+    e.preventDefault();
+    activeSuggestionIndex = (activeSuggestionIndex + 1) % currentSuggestions.length;
+    updateActiveSuggestion();
+  } else if (e.key === "ArrowUp") {
+    e.preventDefault();
+    activeSuggestionIndex =
+      activeSuggestionIndex <= 0 ? currentSuggestions.length - 1 : activeSuggestionIndex - 1;
+    updateActiveSuggestion();
+  } else if (e.key === "Enter" && activeSuggestionIndex >= 0) {
+    e.preventDefault();
+    selectStockSuggestion(currentSuggestions[activeSuggestionIndex]);
+  } else if (e.key === "Escape") {
+    hideSuggestions();
+  }
+});
+
+el.symbolSuggestions.addEventListener("mousedown", (e) => {
+  const li = e.target.closest(".suggestion-item");
+  if (!li) return;
+  e.preventDefault();
+  const idx = Number(li.dataset.index);
+  if (currentSuggestions[idx]) selectStockSuggestion(currentSuggestions[idx]);
+});
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".autocomplete-field")) hideSuggestions();
+});
+
+// =========================================================================
 // 新增 / 編輯監控標的 Modal
 // =========================================================================
 function openRuleModal(rule = null) {
   el.ruleFormError.hidden = true;
+  hideSuggestions();
   if (rule) {
     el.ruleModalTitle.textContent = `編輯 ${rule.symbol}`;
     el.ruleId.value = rule.id;
@@ -538,18 +681,21 @@ function openRuleModal(rule = null) {
     el.ruleUpper.value = rule.upperPrice ?? "";
     el.ruleLower.value = rule.lowerPrice ?? "";
     el.ruleCooldown.value = rule.cooldownMinutes ?? 60;
+    updateSymbolHint(rule.symbol || "");
   } else {
     el.ruleModalTitle.textContent = "新增監控標的";
     el.ruleForm.reset();
     el.ruleId.value = "";
     el.ruleMarket.value = "auto";
     el.ruleCooldown.value = 60;
+    updateSymbolHint("");
   }
   el.ruleModal.hidden = false;
   el.ruleSymbol.focus();
 }
 
 function closeRuleModal() {
+  hideSuggestions();
   el.ruleModal.hidden = true;
 }
 

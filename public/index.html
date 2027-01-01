@@ -220,10 +220,11 @@
         <input type="hidden" id="rule-id" />
 
         <div class="form-row-2">
-          <div class="field">
-            <label for="rule-symbol">股票 / ETF 代號 <span class="req">*</span></label>
-            <input id="rule-symbol" type="text" placeholder="例如 0050、2330" maxlength="8" autocomplete="off" required />
-            <span class="field-hint">台股 4～8 碼英數字，自動轉大寫</span>
+          <div class="field autocomplete-field">
+            <label for="rule-symbol">股票 / ETF 代號或名稱 <span class="req">*</span></label>
+            <input id="rule-symbol" type="text" placeholder="輸入 0050、2330 或 台積電" maxlength="16" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="symbol-suggestions" required />
+            <ul id="symbol-suggestions" class="suggestions-list" role="listbox" hidden></ul>
+            <span class="field-hint" id="symbol-match-hint">支援代號或中文關鍵字搜尋，選取後自動帶入名稱與市場別</span>
           </div>
           <div class="field">
             <label for="rule-market">市場別</label>

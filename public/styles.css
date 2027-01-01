@@ -880,6 +880,75 @@ code {
   color: var(--ink-subtle);
 }
 
+.field-hint.is-matched {
+  color: var(--tint-mint-ink);
+  font-weight: 500;
+}
+
+.field-hint.is-unknown {
+  color: var(--tint-peach-ink);
+}
+
+/* Autocomplete Dropdown */
+.autocomplete-field {
+  position: relative;
+}
+
+.suggestions-list {
+  position: absolute;
+  top: 68px;
+  left: 0;
+  right: 0;
+  z-index: 80;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-paper);
+}
+
+.suggestion-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 0.9rem;
+  color: var(--ink-primary);
+}
+
+.suggestion-item:hover,
+.suggestion-item.is-active {
+  background: var(--bg-soft-blue);
+}
+
+.suggestion-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.suggestion-code {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.suggestion-name {
+  color: var(--ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .form-error {
   margin: 0;
   padding: 10px 12px;
