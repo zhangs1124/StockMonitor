@@ -47,6 +47,17 @@ rules_version = '2';
 //   - ruleId: string - 對應的監控規則 ID
 //   - triggeredAt: timestamp - 觸發時間
 //
+// Collection: users/{userId}/run_logs/{logId}
+// Document ID: Auto-generated ID or run identifier
+// Backend-only (written exclusively by GitHub Actions Admin SDK; clients can only read their own logs):
+//   - runId: string - GitHub Actions 執行 ID
+//   - event: string - 觸發事件類型（如 schedule、workflow_dispatch）
+//   - runUrl: string - GitHub Actions 執行紀錄連結
+//   - checkedCount: number - 本次檢查的監控規則數量
+//   - triggeredCount: number - 本次觸發通知的規則數量
+//   - details: list | map | string - 本次執行的詳細摘要資料
+//   - executedAt: timestamp - 執行時間
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -225,6 +236,12 @@ service cloud.firestore {
 
       // 使用者的觸發與通知紀錄（僅限本人讀取；僅後端 GitHub Actions Admin SDK 可寫入，禁止前端竄改或刪除）
       match /alert_logs/{logId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+
+      // 使用者的 GitHub Actions 排程執行紀錄（僅限本人讀取；僅後端 Admin SDK 可寫入，禁止前端竄改或刪除）
+      match /run_logs/{logId} {
         allow read: if isOwner(userId);
         allow write: if false;
       }

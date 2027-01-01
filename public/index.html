@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1.5.0" />
+  <link rel="stylesheet" href="./styles.css?v=1.6.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -212,13 +212,31 @@
         <div id="logs-panel" hidden>
           <div class="page-head">
             <div>
-              <h1 class="page-title">觸發紀錄</h1>
+              <h1 class="page-title">執行與觸發紀錄</h1>
               <p class="muted-text page-subtitle">
-                每次股價突破上限或跌破下限時，排程會自動在此記錄價格、時間與 Email / Telegram 通知狀態（僅限本人檢視）。
+                上方即時顯示 GitHub Actions 每次排程回傳的巡檢結果與抓到的價格；下方則記錄達標並寄送通知的明細。
               </p>
             </div>
           </div>
 
+          <!-- GitHub Actions 排程執行紀錄 -->
+          <div class="workspace-card rules-shell run-logs-card">
+            <div class="rules-toolbar">
+              <div class="section-inline-head">
+                <strong>GitHub Actions 排程執行紀錄</strong>
+                <span class="pill pill-lavender" id="run-logs-count-badge">0 次</span>
+              </div>
+              <a class="preview-link-pill" href="https://github.com/zhangs1124/StockMonitor/actions" target="_blank" rel="noopener noreferrer">開啟 GitHub Actions ↗</a>
+            </div>
+            <div id="run-logs-list" class="run-logs-list"></div>
+            <div class="empty-state" id="run-logs-empty-state" hidden>
+              <div class="empty-icon" aria-hidden="true">🕒</div>
+              <h3>尚未收到排程回傳紀錄</h3>
+              <p class="muted-text">GitHub Actions 下次執行完成後，時間、來源與各檔抓到的價格會自動出現在這裡。</p>
+            </div>
+          </div>
+
+          <h2 class="subsection-title">價格達標觸發紀錄（Alert Logs）</h2>
           <div class="workspace-card rules-shell">
             <div class="rules-toolbar">
               <div class="filter-tabs" role="tablist" aria-label="篩選觸發方向">
@@ -254,7 +272,7 @@
 
     <footer class="site-footer">
       <div class="container footer-inner">
-        <span>StockMonitor · <strong id="app-version-label">v1.5.0</strong> · 更新於 <span id="app-updated-label">2027-01-01 11:41</span></span>
+        <span>StockMonitor · <strong id="app-version-label">v1.6.0</strong> · 更新於 <span id="app-updated-label">2027-01-01 13:08</span></span>
         <span class="muted-text">資料來源：TWSE / TPEx 官方公開報價 · 排程：GitHub Actions</span>
       </div>
     </footer>
@@ -366,6 +384,6 @@
   <!-- Toast 通知容器 -->
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
 
-  <script type="module" src="./app.js?v=1.5.0"></script>
+  <script type="module" src="./app.js?v=1.6.0"></script>
 </body>
 </html>

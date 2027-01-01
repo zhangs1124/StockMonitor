@@ -304,6 +304,12 @@ def main() -> int:
 
     # 5. 比對上下限、判斷冷卻時間並寫回 Firestore
     triggered_count = 0
+    user_run_summaries: dict[str, dict[str, Any]] = {}
+    event_name = os.environ.get("GITHUB_EVENT_NAME", "local").strip() or "local"
+    run_id = os.environ.get("GITHUB_RUN_ID", "").strip()
+    repo_name = os.environ.get("GITHUB_REPOSITORY", "zhangs1124/StockMonitor").strip()
+    run_url = f"https://github.com/{repo_name}/actions/runs/{run_id}" if run_id else ""
+
     for item in rules:
         symbol = item["symbol"]
         quote = quotes.get(symbol)
@@ -331,6 +337,7 @@ def main() -> int:
             "lastCheckedAt": firestore.SERVER_TIMESTAMP,
         }
 
+        status_label = "正常"
         if direction is not None and threshold is not None:
             in_cooldown = is_in_cooldown(
                 data.get("lastTriggeredAt"),
@@ -340,6 +347,7 @@ def main() -> int:
                 now_utc,
             )
             if in_cooldown:
+                status_label = "冷卻中"
                 print(f"[冷卻中] {symbol} 現價 {price:.2f}（{direction}）仍在 {cooldown_minutes} 分鐘冷卻期內。")
             else:
                 profile = user_profiles.get(item["uid"], {})
@@ -348,6 +356,7 @@ def main() -> int:
                 display_name = str(data.get("name") or quote.get("name") or "").strip()
                 label = f"{symbol} {display_name}".strip()
                 arrow = "突破上限 🔺" if direction == "upper" else "跌破下限 🔻"
+                status_label = "突破上限" if direction == "upper" else "跌破下限"
                 suffix = ".TWO" if quote.get("exchange") == "otc" else ".TW"
                 detail_url = f"https://tw.stock.yahoo.com/quote/{symbol}{suffix}"
                 msg = (
@@ -399,7 +408,35 @@ def main() -> int:
         else:
             print(f"[正常] {symbol} 現價 {price:.2f}（區間：{lower} ~ {upper}）")
 
+        if item["uid"]:
+            summary = user_run_summaries.setdefault(
+                item["uid"], {"checkedCount": 0, "triggeredCount": 0, "details": []}
+            )
+            summary["checkedCount"] += 1
+            if status_label in ("突破上限", "跌破下限"):
+                summary["triggeredCount"] += 1
+            summary["details"].append({
+                "symbol": symbol,
+                "name": str(data.get("name") or quote.get("name") or "").strip(),
+                "price": price,
+                "upper": float(upper) if upper is not None else None,
+                "lower": float(lower) if lower is not None else None,
+                "status": status_label,
+            })
+
         item["ref"].update(update_payload)
+
+    # 6. 為每位使用者寫入本次 GitHub Actions 排程巡檢紀錄（不論有無達標）
+    for uid, summary in user_run_summaries.items():
+        db.collection("users").document(uid).collection("run_logs").add({
+            "runId": run_id or None,
+            "event": event_name,
+            "runUrl": run_url or None,
+            "checkedCount": summary["checkedCount"],
+            "triggeredCount": summary["triggeredCount"],
+            "details": summary["details"],
+            "executedAt": firestore.SERVER_TIMESTAMP,
+        })
 
     print(f"=== 檢查完成：共觸發推播 {triggered_count} 則 ===")
     return 0

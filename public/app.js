@@ -1,8 +1,8 @@
 // StockMonitor 前端主程式（Firebase JS SDK v10.14.1 + 本機 Demo 降級模式）
 import { TW_STOCK_LIST } from "./tw-stocks.js?v=1.2.0";
 
-const APP_VERSION = "v1.5.0";
-const APP_UPDATED_AT = "2027-01-01 11:41";
+const APP_VERSION = "v1.6.0";
+const APP_UPDATED_AT = "2027-01-01 13:08";
 
 const SYMBOL_REGEX = /^[0-9A-Z]{4,8}$/;
 const DEMO_STORAGE_KEY = "stockmonitor_demo_state_v1";
@@ -54,6 +54,9 @@ const el = {
   kpiGrid: document.querySelector(".kpi-grid"),
   logsPanel: document.getElementById("logs-panel"),
   logsCountBadge: document.getElementById("logs-count-badge"),
+  runLogsCountBadge: document.getElementById("run-logs-count-badge"),
+  runLogsList: document.getElementById("run-logs-list"),
+  runLogsEmptyState: document.getElementById("run-logs-empty-state"),
   logFilterTabs: document.querySelectorAll(".log-tab-btn"),
   logSearchInput: document.getElementById("log-search-input"),
   logsList: document.getElementById("logs-list"),
@@ -105,6 +108,7 @@ const state = {
   profile: { telegramChatId: "" },
   rules: [],
   logs: [],
+  runLogs: [],
   activeView: "rules", // "rules" | "logs"
   filter: "all",
   search: "",
@@ -112,6 +116,7 @@ const state = {
   logSearch: "",
   unsubscribeRules: null,
   unsubscribeLogs: null,
+  unsubscribeRunLogs: null,
   fb: null
 };
 
@@ -226,8 +231,53 @@ function switchActiveView(viewName) {
   if (el.logsPanel) el.logsPanel.hidden = isRules;
 }
 
+function renderRunLogs() {
+  if (el.runLogsCountBadge) el.runLogsCountBadge.textContent = `${state.runLogs.length} 次`;
+  if (!el.runLogsList || !el.runLogsEmptyState) return;
+  if (state.runLogs.length === 0) {
+    el.runLogsList.innerHTML = "";
+    el.runLogsEmptyState.hidden = false;
+    return;
+  }
+  el.runLogsEmptyState.hidden = true;
+  el.runLogsList.innerHTML = state.runLogs
+    .map((run) => {
+      const eventLabel = run.event === "schedule" ? "自動排程" : run.event === "workflow_dispatch" ? "手動執行" : (run.event || "排程");
+      const eventPillClass = run.event === "schedule" ? "pill-mint" : "pill-lavender";
+      const triggeredBadge = run.triggeredCount > 0
+        ? `<span class="pill pill-peach">觸發 ${escapeHtml(run.triggeredCount)} 筆</span>`
+        : `<span class="pill pill-neutral">皆在區間內</span>`;
+      const actionLink = run.runUrl
+        ? `<a class="link-btn" href="${escapeHtml(run.runUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:0.82rem;">查看 Action ↗</a>`
+        : "";
+      const detailsHtml = Array.isArray(run.details)
+        ? run.details
+            .map((d) => {
+              const statusTag = d.status && d.status !== "正常" ? ` [${escapeHtml(d.status)}]` : "";
+              return `<span class="run-detail-chip">${escapeHtml(d.symbol)} ${escapeHtml(d.name || "")} · NT$ ${Number(d.price || 0).toFixed(2)}${statusTag}</span>`;
+            })
+            .join("")
+        : "";
+      return `
+        <div class="run-log-item">
+          <div class="run-log-top">
+            <div class="run-log-meta">
+              <span class="log-time">${escapeHtml(formatDateTimeFull(run.executedAt))}</span>
+              <span class="pill ${eventPillClass}">${escapeHtml(eventLabel)}</span>
+              ${triggeredBadge}
+              <span class="muted-text" style="font-size:0.8rem;">共檢查 ${escapeHtml(run.checkedCount ?? 0)} 檔</span>
+            </div>
+            ${actionLink}
+          </div>
+          <div class="run-log-details">${detailsHtml}</div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
 function renderLogs() {
-  if (el.logsCountBadge) el.logsCountBadge.textContent = String(state.logs.length);
+  if (el.logsCountBadge) el.logsCountBadge.textContent = String(state.logs.length + state.runLogs.length);
   const kw = state.logSearch.trim().toUpperCase();
   const filtered = state.logs.filter((log) => {
     if (state.logFilter === "upper" && log.direction !== "upper") return false;
@@ -536,11 +586,16 @@ async function bootstrap() {
       state.unsubscribeLogs();
       state.unsubscribeLogs = null;
     }
+    if (state.unsubscribeRunLogs) {
+      state.unsubscribeRunLogs();
+      state.unsubscribeRunLogs = null;
+    }
 
     if (!user) {
       state.user = null;
       state.rules = [];
       state.logs = [];
+      state.runLogs = [];
       state.profile = { telegramChatId: "" };
       showView("auth");
       return;
@@ -552,6 +607,7 @@ async function bootstrap() {
     await loadUserProfile(user);
     subscribeRules(user.uid);
     subscribeLogs(user.uid);
+    subscribeRunLogs(user.uid);
   });
 }
 
@@ -684,6 +740,26 @@ function subscribeLogs(uid) {
     },
     (err) => {
       console.error("讀取觸發紀錄失敗：", err);
+    }
+  );
+}
+
+function subscribeRunLogs(uid) {
+  const { db, dbMod } = state.fb;
+  const q = dbMod.query(
+    dbMod.collection(db, "users", uid, "run_logs"),
+    dbMod.orderBy("executedAt", "desc"),
+    dbMod.limit(30)
+  );
+  state.unsubscribeRunLogs = dbMod.onSnapshot(
+    q,
+    (snapshot) => {
+      state.runLogs = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      renderRunLogs();
+      renderLogs();
+    },
+    (err) => {
+      console.error("讀取排程執行紀錄失敗：", err);
     }
   );
 }

@@ -1140,6 +1140,76 @@ code {
   }
 }
 
+/* GitHub Actions Run Logs */
+.run-logs-card {
+  margin-bottom: 24px;
+}
+
+.section-inline-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.subsection-title {
+  margin: 0 0 12px;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.run-logs-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.run-log-item {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.run-log-item:last-child {
+  border-bottom: none;
+}
+
+.run-log-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.run-log-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.run-log-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.run-detail-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-warm);
+  border: 1px solid var(--border-hairline);
+  font-size: 0.8rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-primary);
+}
+
 .form-error {
   margin: 0;
   padding: 10px 12px;
