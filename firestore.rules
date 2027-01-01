@@ -58,6 +58,18 @@ rules_version = '2';
 //   - details: list | map | string - 本次執行的詳細摘要資料
 //   - executedAt: timestamp - 執行時間
 //
+// Collection: system_run_logs/{logId}
+// Document ID: Auto-generated ID or run identifier
+// Backend-only (written exclusively by GitHub Actions Admin SDK; admin read-only):
+//   - runId: string - GitHub Actions 執行 ID
+//   - event: string - 觸發事件類型（如 schedule、workflow_dispatch）
+//   - runUrl: string - GitHub Actions 執行紀錄連結
+//   - userCount: number - 本次處理的使用者數量
+//   - checkedCount: number - 本次檢查的監控規則總數
+//   - triggeredCount: number - 本次觸發通知的規則總數
+//   - details: list | map | string - 全站執行的彙總摘要資料
+//   - executedAt: timestamp - 執行時間
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -75,6 +87,13 @@ service cloud.firestore {
     // 檢查目前登入者是否為指定 userId 的本人
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // 檢查是否為指定系統管理員（需已完成 Email 驗證）
+    function isAdmin() {
+      return isAuthenticated() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'zhangj1124@gmail.com';
     }
 
     // 檢查文件包含所有必填欄位
@@ -245,6 +264,20 @@ service cloud.firestore {
         allow read: if isOwner(userId);
         allow write: if false;
       }
+    }
+
+    // 全站 GitHub Actions 排程彙總紀錄（僅管理員唯讀；僅後端 Admin SDK 可寫入）
+    match /system_run_logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // 供管理員透過 collectionGroup 檢視跨帳號觸發與規則總覽（唯讀）
+    match /{path=**}/alert_logs/{logId} {
+      allow read: if isAdmin();
+    }
+    match /{path=**}/watch_rules/{ruleId} {
+      allow read: if isAdmin();
     }
 
     // 預設拒絕：任何未明確允許的路徑一律禁止讀寫

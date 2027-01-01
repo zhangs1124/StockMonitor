@@ -438,6 +438,26 @@ def main() -> int:
             "executedAt": firestore.SERVER_TIMESTAMP,
         })
 
+    # 7. 寫入全站排程彙總紀錄（供管理員總覽頁面檢視）
+    symbol_prices = [
+        {"symbol": sym, "name": q.get("name", ""), "price": q.get("price")}
+        for sym, q in sorted(quotes.items())
+    ]
+    db.collection("system_run_logs").add({
+        "runId": run_id or None,
+        "event": event_name,
+        "runUrl": run_url or None,
+        "userCount": len(user_ids),
+        "ruleCount": len(rules),
+        "uniqueSymbols": sorted(symbol_market_map.keys()),
+        "quotesFetched": len(quotes),
+        "triggeredCount": triggered_count,
+        "emailEnabled": email_enabled,
+        "telegramEnabled": bool(bot_token),
+        "symbolPrices": symbol_prices,
+        "executedAt": firestore.SERVER_TIMESTAMP,
+    })
+
     print(f"=== 檢查完成：共觸發推播 {triggered_count} 則 ===")
     return 0
 

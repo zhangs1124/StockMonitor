@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1.6.0" />
+  <link rel="stylesheet" href="./styles.css?v=1.7.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -132,6 +132,10 @@
           <button type="button" class="view-tab" data-view="logs" role="tab" aria-selected="false">
             <span>觸發紀錄</span>
             <span class="pill pill-peach view-tab-badge" id="logs-count-badge">0</span>
+          </button>
+          <button type="button" class="view-tab" data-view="admin" id="admin-view-tab" role="tab" aria-selected="false" hidden>
+            <span>管理員總覽</span>
+            <span class="pill pill-lavender view-tab-badge">Admin</span>
           </button>
         </div>
 
@@ -267,12 +271,69 @@
             </div>
           </div>
         </div>
+
+        <!-- 系統管理員總覽頁（僅 zhangj1124@gmail.com 可見） -->
+        <div id="admin-panel" hidden>
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">系統管理員總覽</h1>
+              <p class="muted-text page-subtitle">
+                僅授權管理員（<code>zhangj1124@gmail.com</code>）可檢視全站排程彙總與跨帳號觸發紀錄。
+              </p>
+            </div>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card tint-lavender">
+              <div class="kpi-label">全站排程紀錄</div>
+              <div class="kpi-value" id="admin-kpi-runs">0</div>
+            </div>
+            <div class="kpi-card tint-mint">
+              <div class="kpi-label">全站啟用規則</div>
+              <div class="kpi-value" id="admin-kpi-rules">0</div>
+            </div>
+            <div class="kpi-card tint-peach">
+              <div class="kpi-label">跨帳號觸發紀錄</div>
+              <div class="kpi-value" id="admin-kpi-alerts">0</div>
+            </div>
+            <div class="kpi-card tint-rose">
+              <div class="kpi-label">監控不重複標的</div>
+              <div class="kpi-value" id="admin-kpi-symbols">0</div>
+            </div>
+          </div>
+
+          <div class="workspace-card rules-shell run-logs-card">
+            <div class="rules-toolbar">
+              <div class="section-inline-head">
+                <strong>全站 GitHub Actions 排程彙總</strong>
+                <span class="pill pill-lavender" id="admin-runs-badge">0 次</span>
+              </div>
+              <a class="preview-link-pill" href="https://github.com/zhangs1124/StockMonitor/actions" target="_blank" rel="noopener noreferrer">GitHub Actions ↗</a>
+            </div>
+            <div id="admin-run-logs-list" class="run-logs-list"></div>
+            <div class="empty-state" id="admin-run-logs-empty" hidden>
+              <div class="empty-icon" aria-hidden="true">🛠️</div>
+              <h3>尚未有全站排程彙總紀錄</h3>
+              <p class="muted-text">排程下次執行完成後，會自動在此顯示全站總使用者數、規則數與不重複標的價格。</p>
+            </div>
+          </div>
+
+          <h2 class="subsection-title">全站跨帳號觸發明細</h2>
+          <div class="workspace-card rules-shell">
+            <div id="admin-alert-logs-list" class="run-logs-list"></div>
+            <div class="empty-state" id="admin-alert-logs-empty" hidden>
+              <div class="empty-icon" aria-hidden="true">📭</div>
+              <h3>目前全站尚未有達標觸發紀錄</h3>
+              <p class="muted-text">當任一使用者的標的觸及上下限時，會同步彙整於此。</p>
+            </div>
+          </div>
+        </div>
       </section>
     </main>
 
     <footer class="site-footer">
       <div class="container footer-inner">
-        <span>StockMonitor · <strong id="app-version-label">v1.6.0</strong> · 更新於 <span id="app-updated-label">2027-01-01 13:08</span></span>
+        <span>StockMonitor · <strong id="app-version-label">v1.7.0</strong> · 更新於 <span id="app-updated-label">2027-01-01 13:12</span></span>
         <span class="muted-text">資料來源：TWSE / TPEx 官方公開報價 · 排程：GitHub Actions</span>
       </div>
     </footer>
@@ -384,6 +445,6 @@
   <!-- Toast 通知容器 -->
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
 
-  <script type="module" src="./app.js?v=1.6.0"></script>
+  <script type="module" src="./app.js?v=1.7.0"></script>
 </body>
 </html>

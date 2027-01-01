@@ -1,8 +1,9 @@
 // StockMonitor 前端主程式（Firebase JS SDK v10.14.1 + 本機 Demo 降級模式）
 import { TW_STOCK_LIST } from "./tw-stocks.js?v=1.2.0";
 
-const APP_VERSION = "v1.6.0";
-const APP_UPDATED_AT = "2027-01-01 13:08";
+const APP_VERSION = "v1.7.0";
+const APP_UPDATED_AT = "2027-01-01 13:12";
+const ADMIN_EMAIL = "zhangj1124@gmail.com";
 
 const SYMBOL_REGEX = /^[0-9A-Z]{4,8}$/;
 const DEMO_STORAGE_KEY = "stockmonitor_demo_state_v1";
@@ -57,6 +58,17 @@ const el = {
   runLogsCountBadge: document.getElementById("run-logs-count-badge"),
   runLogsList: document.getElementById("run-logs-list"),
   runLogsEmptyState: document.getElementById("run-logs-empty-state"),
+  adminViewTab: document.getElementById("admin-view-tab"),
+  adminPanel: document.getElementById("admin-panel"),
+  adminKpiRuns: document.getElementById("admin-kpi-runs"),
+  adminKpiRules: document.getElementById("admin-kpi-rules"),
+  adminKpiAlerts: document.getElementById("admin-kpi-alerts"),
+  adminKpiSymbols: document.getElementById("admin-kpi-symbols"),
+  adminRunsBadge: document.getElementById("admin-runs-badge"),
+  adminRunLogsList: document.getElementById("admin-run-logs-list"),
+  adminRunLogsEmpty: document.getElementById("admin-run-logs-empty"),
+  adminAlertLogsList: document.getElementById("admin-alert-logs-list"),
+  adminAlertLogsEmpty: document.getElementById("admin-alert-logs-empty"),
   logFilterTabs: document.querySelectorAll(".log-tab-btn"),
   logSearchInput: document.getElementById("log-search-input"),
   logsList: document.getElementById("logs-list"),
@@ -109,7 +121,12 @@ const state = {
   rules: [],
   logs: [],
   runLogs: [],
-  activeView: "rules", // "rules" | "logs"
+  adminRunLogs: [],
+  adminAlertLogs: [],
+  adminAllRulesCount: 0,
+  adminUniqueSymbolsCount: 0,
+  isAdmin: false,
+  activeView: "rules", // "rules" | "logs" | "admin"
   filter: "all",
   search: "",
   logFilter: "all",
@@ -117,6 +134,7 @@ const state = {
   unsubscribeRules: null,
   unsubscribeLogs: null,
   unsubscribeRunLogs: null,
+  unsubscribeAdmin: [],
   fb: null
 };
 
@@ -218,6 +236,7 @@ function formatDateTimeFull(value) {
 }
 
 function switchActiveView(viewName) {
+  if (viewName === "admin" && !state.isAdmin) viewName = "rules";
   state.activeView = viewName;
   el.viewTabs.forEach((btn) => {
     const active = btn.dataset.view === viewName;
@@ -225,10 +244,85 @@ function switchActiveView(viewName) {
     btn.setAttribute("aria-selected", String(active));
   });
   const isRules = viewName === "rules";
+  const isLogs = viewName === "logs";
+  const isAdminView = viewName === "admin";
   if (el.rulesSectionHead) el.rulesSectionHead.hidden = !isRules;
   if (el.kpiGrid) el.kpiGrid.hidden = !isRules;
   if (el.rulesPanel) el.rulesPanel.hidden = !isRules;
-  if (el.logsPanel) el.logsPanel.hidden = isRules;
+  if (el.logsPanel) el.logsPanel.hidden = !isLogs;
+  if (el.adminPanel) el.adminPanel.hidden = !isAdminView;
+}
+
+function renderAdminOverview() {
+  if (!el.adminPanel) return;
+  el.adminKpiRuns.textContent = String(state.adminRunLogs.length);
+  el.adminKpiRules.textContent = String(state.adminAllRulesCount);
+  el.adminKpiAlerts.textContent = String(state.adminAlertLogs.length);
+  el.adminKpiSymbols.textContent = String(state.adminUniqueSymbolsCount);
+  el.adminRunsBadge.textContent = `${state.adminRunLogs.length} 次`;
+
+  if (state.adminRunLogs.length === 0) {
+    el.adminRunLogsList.innerHTML = "";
+    el.adminRunLogsEmpty.hidden = false;
+  } else {
+    el.adminRunLogsEmpty.hidden = true;
+    el.adminRunLogsList.innerHTML = state.adminRunLogs
+      .map((run) => {
+        const eventLabel = run.event === "schedule" ? "自動排程" : run.event === "workflow_dispatch" ? "手動執行" : (run.event || "排程");
+        const eventPillClass = run.event === "schedule" ? "pill-mint" : "pill-lavender";
+        const actionLink = run.runUrl
+          ? `<a class="link-btn" href="${escapeHtml(run.runUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:0.82rem;">查看 Action ↗</a>`
+          : "";
+        const priceChips = Array.isArray(run.symbolPrices)
+          ? run.symbolPrices
+              .map((sp) => `<span class="run-detail-chip">${escapeHtml(sp.symbol)} ${escapeHtml(sp.name || "")} · NT$ ${Number(sp.price || 0).toFixed(2)}</span>`)
+              .join("")
+          : "";
+        return `
+          <div class="run-log-item">
+            <div class="run-log-top">
+              <div class="run-log-meta">
+                <span class="log-time">${escapeHtml(formatDateTimeFull(run.executedAt))}</span>
+                <span class="pill ${eventPillClass}">${escapeHtml(eventLabel)}</span>
+                <span class="pill pill-neutral">${escapeHtml(run.userCount ?? 0)} 位用戶 / ${escapeHtml(run.ruleCount ?? 0)} 條規則</span>
+                <span class="pill ${run.triggeredCount > 0 ? "pill-peach" : "pill-neutral"}">觸發 ${escapeHtml(run.triggeredCount ?? 0)} 則</span>
+              </div>
+              ${actionLink}
+            </div>
+            <div class="run-log-details">${priceChips}</div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  if (state.adminAlertLogs.length === 0) {
+    el.adminAlertLogsList.innerHTML = "";
+    el.adminAlertLogsEmpty.hidden = false;
+  } else {
+    el.adminAlertLogsEmpty.hidden = true;
+    el.adminAlertLogsList.innerHTML = state.adminAlertLogs
+      .map((log) => {
+        const dirPill =
+          log.direction === "upper"
+            ? `<span class="pill pill-peach">突破上限 🔺</span>`
+            : `<span class="pill pill-rose">跌破下限 🔻</span>`;
+        return `
+          <div class="run-log-item">
+            <div class="run-log-top">
+              <div class="run-log-meta">
+                <span class="log-time">${escapeHtml(formatDateTimeFull(log.triggeredAt))}</span>
+                <span class="rule-symbol">${escapeHtml(log.symbol)}</span>
+                ${dirPill}
+                <span class="muted-text" style="font-size:0.82rem;">NT$ ${Number(log.price || 0).toFixed(2)} / 門檻 ${Number(log.threshold || 0).toFixed(2)}</span>
+              </div>
+              <span class="muted-text" style="font-size:0.8rem;">${escapeHtml(log.emailTo || "未寄送 Email")}</span>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
 }
 
 function renderRunLogs() {
@@ -590,24 +684,35 @@ async function bootstrap() {
       state.unsubscribeRunLogs();
       state.unsubscribeRunLogs = null;
     }
+    if (Array.isArray(state.unsubscribeAdmin) && state.unsubscribeAdmin.length > 0) {
+      state.unsubscribeAdmin.forEach((u) => u());
+      state.unsubscribeAdmin = [];
+    }
 
     if (!user) {
       state.user = null;
+      state.isAdmin = false;
+      if (el.adminViewTab) el.adminViewTab.hidden = true;
       state.rules = [];
       state.logs = [];
       state.runLogs = [];
+      state.adminRunLogs = [];
+      state.adminAlertLogs = [];
       state.profile = { telegramChatId: "" };
       showView("auth");
       return;
     }
 
     state.user = user;
+    state.isAdmin = Boolean(user.email === ADMIN_EMAIL && user.emailVerified);
+    if (el.adminViewTab) el.adminViewTab.hidden = !state.isAdmin;
     showView("dashboard");
     switchActiveView(state.activeView);
     await loadUserProfile(user);
     subscribeRules(user.uid);
     subscribeLogs(user.uid);
     subscribeRunLogs(user.uid);
+    if (state.isAdmin) subscribeAdminData();
   });
 }
 
@@ -762,6 +867,41 @@ function subscribeRunLogs(uid) {
       console.error("讀取排程執行紀錄失敗：", err);
     }
   );
+}
+
+function subscribeAdminData() {
+  const { db, dbMod } = state.fb;
+  const unsub1 = dbMod.onSnapshot(
+    dbMod.query(dbMod.collection(db, "system_run_logs"), dbMod.orderBy("executedAt", "desc"), dbMod.limit(30)),
+    (snap) => {
+      state.adminRunLogs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      renderAdminOverview();
+    },
+    (err) => console.error("管理員讀取 system_run_logs 失敗：", err)
+  );
+  const unsub2 = dbMod.onSnapshot(
+    dbMod.query(dbMod.collectionGroup(db, "alert_logs"), dbMod.orderBy("triggeredAt", "desc"), dbMod.limit(50)),
+    (snap) => {
+      state.adminAlertLogs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      renderAdminOverview();
+    },
+    (err) => console.error("管理員讀取跨帳號 alert_logs 失敗：", err)
+  );
+  const unsub3 = dbMod.onSnapshot(
+    dbMod.query(dbMod.collectionGroup(db, "watch_rules"), dbMod.where("enabled", "==", true)),
+    (snap) => {
+      state.adminAllRulesCount = snap.size;
+      const symSet = new Set();
+      snap.docs.forEach((d) => {
+        const s = (d.data().symbol || "").toUpperCase();
+        if (s) symSet.add(s);
+      });
+      state.adminUniqueSymbolsCount = symSet.size;
+      renderAdminOverview();
+    },
+    (err) => console.error("管理員統計全站規則失敗：", err)
+  );
+  state.unsubscribeAdmin = [unsub1, unsub2, unsub3];
 }
 
 // =========================================================================
