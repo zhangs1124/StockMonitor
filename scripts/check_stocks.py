@@ -102,9 +102,25 @@ def fetch_quotes_batch(ex_ch_list: list[str]) -> dict[str, dict[str, Any]]:
         # 若同一代號同時送出 tse 與 otc，優先保留有真實成交價 z 的那筆
         existing = results.get(symbol)
         has_trade = str(item.get("z", "")).strip() not in ("", "-")
+        prev_close = None
+        y_raw = str(item.get("y", "")).strip()
+        if y_raw and y_raw != "-":
+            try:
+                y_val = float(y_raw)
+                if y_val > 0:
+                    prev_close = y_val
+            except ValueError:
+                prev_close = None
+
+        change = round(price - prev_close, 2) if prev_close is not None else None
+        change_pct = round((change / prev_close) * 100, 2) if (change is not None and prev_close) else None
+
         if existing is None or (has_trade and not existing["has_trade"]):
             results[symbol] = {
                 "price": price,
+                "prev_close": prev_close,
+                "change": change,
+                "change_pct": change_pct,
                 "name": str(item.get("n", "")).strip(),
                 "exchange": str(item.get("ex", "")).strip(),
                 "has_trade": has_trade,
@@ -334,6 +350,9 @@ def main() -> int:
 
         update_payload: dict[str, Any] = {
             "lastPrice": price,
+            "lastPrevClose": quote.get("prev_close"),
+            "lastChange": quote.get("change"),
+            "lastChangePct": quote.get("change_pct"),
             "lastCheckedAt": firestore.SERVER_TIMESTAMP,
         }
 

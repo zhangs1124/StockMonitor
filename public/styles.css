@@ -637,7 +637,7 @@ code {
 .rules-header,
 .rule-row {
   display: grid;
-  grid-template-columns: minmax(170px, 1.6fr) minmax(105px, 0.9fr) minmax(105px, 0.9fr) minmax(120px, 1fr) minmax(150px, 1.3fr) minmax(145px, 1.1fr);
+  grid-template-columns: minmax(170px, 1.5fr) minmax(150px, 1.35fr) minmax(105px, 0.85fr) minmax(105px, 0.85fr) minmax(120px, 0.95fr) minmax(145px, 1.1fr);
   gap: 14px;
   align-items: center;
   padding: 14px 20px;
@@ -1028,6 +1028,48 @@ code {
 .rule-symbol-link:hover {
   color: var(--link-blue);
   text-decoration: underline;
+}
+
+/* Quote & Change (台股紅漲綠跌) */
+.quote-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.quote-price {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.quote-change {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.quote-change.is-up {
+  background: #fdecec;
+  color: #b42318;
+}
+
+.quote-change.is-down {
+  background: #e6f4ea;
+  color: #137333;
+}
+
+.quote-change.is-flat {
+  background: var(--bg-warm);
+  color: var(--ink-muted);
 }
 
 /* View Switcher (監控清單 / 觸發紀錄) */

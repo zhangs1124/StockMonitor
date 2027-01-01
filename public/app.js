@@ -1,13 +1,13 @@
 // StockMonitor 前端主程式（Firebase JS SDK v10.14.1 + 本機 Demo 降級模式）
 import { TW_STOCK_LIST } from "./tw-stocks.js?v=1.2.0";
 
-const APP_VERSION = "v1.7.0";
-const APP_UPDATED_AT = "2027-01-01 13:12";
+const APP_VERSION = "v1.8.0";
+const APP_UPDATED_AT = "2027-01-01 17:32";
 const ADMIN_EMAIL = "zhangj1124@gmail.com";
 
 const SYMBOL_REGEX = /^[0-9A-Z]{4,8}$/;
 const DEMO_STORAGE_KEY = "stockmonitor_demo_state_v1";
-const TWSE_CACHE_KEY = "stockmonitor_twse_quotes_v1";
+const TWSE_CACHE_KEY = "stockmonitor_twse_quotes_v2";
 const TWSE_CACHE_TTL_MS = 60 * 60 * 1000; // 1 小時快取
 const TWSE_OPENAPI_URL = "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL";
 const STOCK_MAP = new Map(TW_STOCK_LIST.map((item) => [item.symbol, item]));
@@ -454,6 +454,39 @@ function getFilteredRules() {
   });
 }
 
+function formatQuoteChangeBadge(change, changePct) {
+  if (change === null || change === undefined || !Number.isFinite(Number(change))) {
+    return `<span class="quote-change is-flat">—</span>`;
+  }
+  const c = Number(change);
+  const pct = changePct !== null && changePct !== undefined && Number.isFinite(Number(changePct))
+    ? Number(changePct)
+    : null;
+  const sign = c > 0 ? "+" : "";
+  const arrow = c > 0 ? "▲" : c < 0 ? "▼" : "—";
+  const cls = c > 0 ? "is-up" : c < 0 ? "is-down" : "is-flat";
+  const pctText = pct !== null ? ` (${sign}${pct.toFixed(2)}%)` : "";
+  return `<span class="quote-change ${cls}">${arrow} ${sign}${c.toFixed(2)}${pctText}</span>`;
+}
+
+function resolveRuleQuote(rule) {
+  const sym = (rule.symbol || "").toUpperCase();
+  const twse = twseQuotesMap.get(sym);
+  if (rule.lastPrice !== null && rule.lastPrice !== undefined) {
+    let chg = rule.lastChange;
+    let pct = rule.lastChangePct;
+    if ((chg === null || chg === undefined) && twse && twse.chg !== null) {
+      chg = twse.chg;
+      pct = twse.pct;
+    }
+    return { price: Number(rule.lastPrice), change: chg, changePct: pct, source: "排程" };
+  }
+  if (twse) {
+    return { price: twse.p, change: twse.chg ?? null, changePct: twse.pct ?? null, source: formatTwseDate(twse.d) || "收盤" };
+  }
+  return { price: null, change: null, changePct: null, source: "" };
+}
+
 function renderRules() {
   renderKPIs();
   const filtered = getFilteredRules();
@@ -488,19 +521,28 @@ function renderRules() {
         statusPill = `<span class="pill pill-rose">觸及下限</span>`;
       }
 
-      const lastPriceText =
-        rule.lastPrice !== null && rule.lastPrice !== undefined
-          ? `最新 ${formatPrice(rule.lastPrice)}`
-          : "尚未抓取報價";
+      const quote = resolveRuleQuote(rule);
+      const quoteHtml =
+        quote.price !== null
+          ? `
+            <span class="quote-price">${formatPrice(quote.price)}</span>
+            ${formatQuoteChangeBadge(quote.change, quote.changePct)}
+          `
+          : `<span class="price-val is-empty">尚未抓取</span>`;
 
       return `
         <div class="rule-row ${rule.enabled ? "" : "is-paused"}" data-id="${escapeHtml(rule.id)}">
           <div class="rule-symbol-wrap">
             <div class="rule-symbol-line">
-              <a class="rule-symbol rule-symbol-link" href="${escapeHtml(getYahooQuoteUrl(rule.symbol, rule.market))}" target="_blank" rel="noopener noreferrer" title="在 Yahoo 股市查看 ${escapeHtml(rule.symbol)} 詳細報價">${escapeHtml(rule.symbol)} ↗</a>
+              <a class="rule-symbol rule-symbol-link" href="${escapeHtml(getYahooQuoteUrl(rule.symbol, rule.market))}" target="_blank" rel="noopener noreferrer" title="點擊查看 ${escapeHtml(rule.symbol)} 詳細報價">${escapeHtml(rule.symbol)} ↗</a>
               ${statusPill}
             </div>
             <span class="rule-name">${escapeHtml(rule.name || "台股 / ETF 監控規則")}</span>
+          </div>
+
+          <div class="quote-cell">
+            <span class="price-label-mobile">現價 / 漲跌</span>
+            ${quoteHtml}
           </div>
 
           <div class="price-cell">
@@ -516,11 +558,7 @@ function renderRules() {
           <div class="meta-cell">
             <span class="pill pill-lavender">${escapeHtml(marketLabel(rule.market))}</span>
             <span>冷卻 ${escapeHtml(rule.cooldownMinutes ?? 60)} 分</span>
-          </div>
-
-          <div class="status-cell">
-            <span>${escapeHtml(lastPriceText)}</span>
-            <span class="status-sub">觸發：${escapeHtml(formatTime(rule.lastTriggeredAt))}</span>
+            <span class="status-sub" style="width:100%;">觸發：${escapeHtml(formatTime(rule.lastTriggeredAt))}</span>
           </div>
 
           <div class="actions-cell">
@@ -713,6 +751,7 @@ async function bootstrap() {
     subscribeLogs(user.uid);
     subscribeRunLogs(user.uid);
     if (state.isAdmin) subscribeAdminData();
+    loadTwseReferenceQuotes().then(() => renderRules());
   });
 }
 
@@ -1025,10 +1064,19 @@ async function loadTwseReferenceQuotes() {
         const code = String(row.Code || "").trim().toUpperCase();
         const closeNum = Number(String(row.ClosingPrice || "").replace(/,/g, ""));
         if (!code || !Number.isFinite(closeNum) || closeNum <= 0) continue;
+        const rawChange = String(row.Change || "").replace(/,/g, "").trim();
+        const chgNum = rawChange !== "" && rawChange !== "--" ? Number(rawChange) : null;
+        const validChg = chgNum !== null && Number.isFinite(chgNum) ? chgNum : null;
+        const prevClose = validChg !== null ? closeNum - validChg : null;
+        const pct = validChg !== null && prevClose && prevClose > 0
+          ? Number(((validChg / prevClose) * 100).toFixed(2))
+          : null;
         const entry = {
           c: code,
           n: String(row.Name || "").trim(),
           p: closeNum,
+          chg: validChg,
+          pct,
           d: String(row.Date || "").trim()
         };
         compact.push(entry);

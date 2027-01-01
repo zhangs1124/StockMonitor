@@ -30,6 +30,9 @@ rules_version = '2';
 //   - lastTriggeredAt: timestamp | null (must be null or omitted on create; immutable on update)
 //   - lastTriggeredDirection: 'upper' | 'lower' | null (must be null or omitted on create; immutable on update)
 //   - lastPrice: number | null (must be null or omitted on create; immutable on update)
+//   - lastChange: number | null (must be null or omitted on create; immutable on update, if number: -1000000 <= value <= 1000000) - 當日漲跌金額
+//   - lastChangePct: number | null (must be null or omitted on create; immutable on update, if number: -1000000 <= value <= 1000000) - 當日漲跌幅百分比
+//   - lastPrevClose: number | null (must be null or omitted on create; immutable on update, if number: 0 < value <= 1000000) - 昨收參考價
 //   - lastCheckedAt: timestamp | null (must be null or omitted on create; immutable on update)
 //
 // Collection: users/{userId}/alert_logs/{logId}
@@ -140,6 +143,13 @@ service cloud.firestore {
              (data[field] is number && data[field] > 0 && data[field] <= 1000000);
     }
 
+    // 檢查可正負數值欄位是否合法（未提供、null，或介於 [-1000000, 1000000] 的數值；同時防禦 NaN/Infinity）
+    function isValidOptionalSignedNumber(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is number && data[field] >= -1000000 && data[field] <= 1000000);
+    }
+
     // 判斷價格欄位是否為有效的正數
     function hasNumericPrice(data, field) {
       return (field in data) && data[field] is number && data[field] > 0;
@@ -150,6 +160,9 @@ service cloud.firestore {
       return (!('lastTriggeredAt' in data) || data.lastTriggeredAt == null) &&
              (!('lastTriggeredDirection' in data) || data.lastTriggeredDirection == null) &&
              (!('lastPrice' in data) || data.lastPrice == null) &&
+             (!('lastChange' in data) || data.lastChange == null) &&
+             (!('lastChangePct' in data) || data.lastChangePct == null) &&
+             (!('lastPrevClose' in data) || data.lastPrevClose == null) &&
              (!('lastCheckedAt' in data) || data.lastCheckedAt == null);
     }
 
@@ -158,6 +171,9 @@ service cloud.firestore {
       return (!('lastTriggeredAt' in data) || data.lastTriggeredAt == null || data.lastTriggeredAt is timestamp) &&
              (!('lastTriggeredDirection' in data) || data.lastTriggeredDirection == null || (data.lastTriggeredDirection is string && data.lastTriggeredDirection in ['upper', 'lower'])) &&
              isValidOptionalPrice(data, 'lastPrice') &&
+             isValidOptionalSignedNumber(data, 'lastChange') &&
+             isValidOptionalSignedNumber(data, 'lastChangePct') &&
+             isValidOptionalPrice(data, 'lastPrevClose') &&
              (!('lastCheckedAt' in data) || data.lastCheckedAt == null || data.lastCheckedAt is timestamp);
     }
 
@@ -190,6 +206,9 @@ service cloud.firestore {
         'lastTriggeredAt',
         'lastTriggeredDirection',
         'lastPrice',
+        'lastChange',
+        'lastChangePct',
+        'lastPrevClose',
         'lastCheckedAt'
       ];
       let hasUpper = hasNumericPrice(data, 'upperPrice');
@@ -248,6 +267,9 @@ service cloud.firestore {
                            'lastTriggeredAt',
                            'lastTriggeredDirection',
                            'lastPrice',
+                           'lastChange',
+                           'lastChangePct',
+                           'lastPrevClose',
                            'lastCheckedAt'
                          ]);
         allow delete: if isOwner(userId);
