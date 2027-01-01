@@ -1,8 +1,8 @@
 // StockMonitor 前端主程式（Firebase JS SDK v10.14.1 + 本機 Demo 降級模式）
 import { TW_STOCK_LIST } from "./tw-stocks.js?v=1.2.0";
 
-const APP_VERSION = "v1.4.0";
-const APP_UPDATED_AT = "2027-01-01 11:33";
+const APP_VERSION = "v1.5.0";
+const APP_UPDATED_AT = "2027-01-01 11:41";
 
 const SYMBOL_REGEX = /^[0-9A-Z]{4,8}$/;
 const DEMO_STORAGE_KEY = "stockmonitor_demo_state_v1";
@@ -47,7 +47,19 @@ const el = {
   btnAddRule: document.getElementById("btn-add-rule"),
   btnEmptyAdd: document.getElementById("btn-empty-add"),
   searchInput: document.getElementById("search-input"),
-  filterTabs: document.querySelectorAll(".tab-btn"),
+  filterTabs: document.querySelectorAll(".tab-btn[data-filter]"),
+  viewTabs: document.querySelectorAll(".view-tab[data-view]"),
+  rulesSectionHead: document.getElementById("rules-section-head"),
+  rulesPanel: document.getElementById("rules-panel"),
+  kpiGrid: document.querySelector(".kpi-grid"),
+  logsPanel: document.getElementById("logs-panel"),
+  logsCountBadge: document.getElementById("logs-count-badge"),
+  logFilterTabs: document.querySelectorAll(".log-tab-btn"),
+  logSearchInput: document.getElementById("log-search-input"),
+  logsList: document.getElementById("logs-list"),
+  logsEmptyState: document.getElementById("logs-empty-state"),
+  logsEmptyTitle: document.getElementById("logs-empty-title"),
+  logsEmptyDesc: document.getElementById("logs-empty-desc"),
   rulesList: document.getElementById("rules-list"),
   emptyState: document.getElementById("empty-state"),
   emptyTitle: document.getElementById("empty-title"),
@@ -92,9 +104,14 @@ const state = {
   user: null,
   profile: { telegramChatId: "" },
   rules: [],
+  logs: [],
+  activeView: "rules", // "rules" | "logs"
   filter: "all",
   search: "",
+  logFilter: "all",
+  logSearch: "",
   unsubscribeRules: null,
+  unsubscribeLogs: null,
   fb: null
 };
 
@@ -180,6 +197,95 @@ function updateUserHeader() {
   const hasTelegram = Boolean(state.profile.telegramChatId && state.profile.telegramChatId.trim());
   el.telegramDot.classList.toggle("is-online", hasTelegram);
   el.kpiTelegramStatus.textContent = hasTelegram ? "已設定" : "尚未設定";
+}
+
+function formatDateTimeFull(value) {
+  const d = toDate(value);
+  if (!d) return "—";
+  return d.toLocaleString("zh-TW", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+  });
+}
+
+function switchActiveView(viewName) {
+  state.activeView = viewName;
+  el.viewTabs.forEach((btn) => {
+    const active = btn.dataset.view === viewName;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+  const isRules = viewName === "rules";
+  if (el.rulesSectionHead) el.rulesSectionHead.hidden = !isRules;
+  if (el.kpiGrid) el.kpiGrid.hidden = !isRules;
+  if (el.rulesPanel) el.rulesPanel.hidden = !isRules;
+  if (el.logsPanel) el.logsPanel.hidden = isRules;
+}
+
+function renderLogs() {
+  if (el.logsCountBadge) el.logsCountBadge.textContent = String(state.logs.length);
+  const kw = state.logSearch.trim().toUpperCase();
+  const filtered = state.logs.filter((log) => {
+    if (state.logFilter === "upper" && log.direction !== "upper") return false;
+    if (state.logFilter === "lower" && log.direction !== "lower") return false;
+    if (!kw) return true;
+    return (
+      (log.symbol || "").toUpperCase().includes(kw) ||
+      (log.name || "").toUpperCase().includes(kw)
+    );
+  });
+
+  if (filtered.length === 0) {
+    el.logsList.innerHTML = "";
+    el.logsEmptyState.hidden = false;
+    if (state.logs.length === 0) {
+      el.logsEmptyTitle.textContent = "目前還沒有觸發紀錄";
+      el.logsEmptyDesc.textContent = "當盤中排程偵測到股價突破上限或跌破下限時，觸發與寄信結果會自動顯示在這裡。";
+    } else {
+      el.logsEmptyTitle.textContent = "沒有符合條件的紀錄";
+      el.logsEmptyDesc.textContent = "試著清除搜尋關鍵字或切換回「全部」頁籤。";
+    }
+    return;
+  }
+
+  el.logsEmptyState.hidden = true;
+  el.logsList.innerHTML = filtered
+    .map((log) => {
+      const dirPill =
+        log.direction === "upper"
+          ? `<span class="pill pill-peach">突破上限 🔺</span>`
+          : `<span class="pill pill-rose">跌破下限 🔻</span>`;
+
+      const channelBadges = [];
+      if (log.emailSent) channelBadges.push(`<span class="pill pill-mint" title="${escapeHtml(log.emailTo || "")}">Email 已寄出</span>`);
+      if (log.telegramSent) channelBadges.push(`<span class="pill pill-lavender">TG 已推播</span>`);
+      if (channelBadges.length === 0) channelBadges.push(`<span class="pill pill-neutral">已記錄（未寄送）</span>`);
+
+      return `
+        <div class="log-row">
+          <div class="log-time">${escapeHtml(formatDateTimeFull(log.triggeredAt))}</div>
+          <div class="rule-symbol-wrap">
+            <a class="rule-symbol rule-symbol-link" href="${escapeHtml(getYahooQuoteUrl(log.symbol, log.market))}" target="_blank" rel="noopener noreferrer">${escapeHtml(log.symbol)} ↗</a>
+            <span class="rule-name">${escapeHtml(log.name || "")}</span>
+          </div>
+          <div>${dirPill}</div>
+          <div class="price-cell">
+            <span class="price-label-mobile">當時價格</span>
+            <span class="price-val">${formatPrice(log.price)}</span>
+          </div>
+          <div class="price-cell">
+            <span class="price-label-mobile">設定門檻</span>
+            <span class="price-val">${formatPrice(log.threshold)}</span>
+          </div>
+          <div class="log-channels">${channelBadges.join("")}</div>
+        </div>
+      `;
+    })
+    .join("");
 }
 
 function renderKPIs() {
@@ -353,8 +459,38 @@ function enterDemoDashboard(displayName = "示範帳號") {
   state.user = { uid: "demo-user", displayName, email: "demo@local.preview" };
   state.profile = { telegramChatId: demo.telegramChatId || "" };
   state.rules = demo.rules || [];
+  state.logs = [
+    {
+      id: "demo-log-1",
+      symbol: "0056",
+      name: "元大高股息",
+      market: "tse",
+      direction: "upper",
+      price: 40.15,
+      threshold: 40,
+      emailSent: true,
+      telegramSent: false,
+      emailTo: "demo@local.preview",
+      triggeredAt: Date.now() - 3600 * 1000 * 5
+    },
+    {
+      id: "demo-log-2",
+      symbol: "0050",
+      name: "元大台灣50",
+      market: "tse",
+      direction: "lower",
+      price: 184.5,
+      threshold: 185,
+      emailSent: true,
+      telegramSent: false,
+      emailTo: "demo@local.preview",
+      triggeredAt: Date.now() - 3600 * 1000 * 28
+    }
+  ];
   showView("dashboard");
+  switchActiveView("rules");
   renderRules();
+  renderLogs();
 }
 
 // =========================================================================
@@ -396,10 +532,15 @@ async function bootstrap() {
       state.unsubscribeRules();
       state.unsubscribeRules = null;
     }
+    if (state.unsubscribeLogs) {
+      state.unsubscribeLogs();
+      state.unsubscribeLogs = null;
+    }
 
     if (!user) {
       state.user = null;
       state.rules = [];
+      state.logs = [];
       state.profile = { telegramChatId: "" };
       showView("auth");
       return;
@@ -407,8 +548,10 @@ async function bootstrap() {
 
     state.user = user;
     showView("dashboard");
+    switchActiveView(state.activeView);
     await loadUserProfile(user);
     subscribeRules(user.uid);
+    subscribeLogs(user.uid);
   });
 }
 
@@ -526,9 +669,48 @@ el.btnSignOut.addEventListener("click", async () => {
   await state.fb.authMod.signOut(state.fb.auth);
 });
 
+function subscribeLogs(uid) {
+  const { db, dbMod } = state.fb;
+  const q = dbMod.query(
+    dbMod.collection(db, "users", uid, "alert_logs"),
+    dbMod.orderBy("triggeredAt", "desc"),
+    dbMod.limit(100)
+  );
+  state.unsubscribeLogs = dbMod.onSnapshot(
+    q,
+    (snapshot) => {
+      state.logs = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      renderLogs();
+    },
+    (err) => {
+      console.error("讀取觸發紀錄失敗：", err);
+    }
+  );
+}
+
 // =========================================================================
-// 篩選與搜尋
+// 主頁面切換、篩選與搜尋
 // =========================================================================
+el.viewTabs.forEach((btn) => {
+  btn.addEventListener("click", () => switchActiveView(btn.dataset.view));
+});
+
+el.logFilterTabs.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.logFilter = btn.dataset.logFilter;
+    el.logFilterTabs.forEach((b) => {
+      const active = b === btn;
+      b.classList.toggle("is-active", active);
+      b.setAttribute("aria-selected", String(active));
+    });
+    renderLogs();
+  });
+});
+
+el.logSearchInput.addEventListener("input", () => {
+  state.logSearch = el.logSearchInput.value;
+  renderLogs();
+});
 el.filterTabs.forEach((btn) => {
   btn.addEventListener("click", () => {
     state.filter = btn.dataset.filter;

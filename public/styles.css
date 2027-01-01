@@ -1030,6 +1030,116 @@ code {
   text-decoration: underline;
 }
 
+/* View Switcher (監控清單 / 觸發紀錄) */
+.view-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 20px;
+  background: var(--bg-warm);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+}
+
+.view-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.view-tab:hover {
+  color: var(--ink-primary);
+}
+
+.view-tab.is-active {
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+  box-shadow: 0 1px 3px rgba(49, 48, 46, 0.08);
+}
+
+.view-tab-badge {
+  padding: 1px 7px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Alert Logs Grid */
+.logs-header,
+.log-row {
+  display: grid;
+  grid-template-columns: minmax(145px, 1.2fr) minmax(150px, 1.4fr) minmax(95px, 0.85fr) minmax(110px, 0.95fr) minmax(110px, 0.95fr) minmax(155px, 1.25fr);
+  gap: 14px;
+  align-items: center;
+  padding: 14px 20px;
+}
+
+.logs-header {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-subtle);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.log-row {
+  border-bottom: 1px solid var(--border-hairline);
+  transition: background-color 0.12s ease;
+}
+
+.log-row:last-child {
+  border-bottom: none;
+}
+
+.log-row:hover {
+  background: var(--bg-soft-blue);
+}
+
+.log-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.log-channels {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 1023px) {
+  .logs-header {
+    display: none;
+  }
+
+  .log-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 16px;
+  }
+
+  .log-channels {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    padding-top: 6px;
+    border-top: 1px solid var(--border-hairline);
+  }
+}
+
 .form-error {
   margin: 0;
   padding: 10px 12px;

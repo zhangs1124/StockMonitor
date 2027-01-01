@@ -380,6 +380,22 @@ def main() -> int:
                     update_payload["lastTriggeredDirection"] = direction
                 elif not bot_token and not email_enabled:
                     print(f"[達標待通知] {label} 現價 {price:.2f}（尚未設定 Email 或 Telegram Secrets）")
+
+                # 寫入觸發紀錄 Log（供前端「觸發紀錄」頁面查詢）
+                if item["uid"]:
+                    db.collection("users").document(item["uid"]).collection("alert_logs").add({
+                        "ruleId": item["ref"].id,
+                        "symbol": symbol,
+                        "name": display_name,
+                        "market": quote.get("exchange") or str(data.get("market") or "auto"),
+                        "direction": direction,
+                        "price": price,
+                        "threshold": threshold,
+                        "emailSent": email_sent,
+                        "telegramSent": tg_sent,
+                        "emailTo": to_email if email_sent else None,
+                        "triggeredAt": firestore.SERVER_TIMESTAMP,
+                    })
         else:
             print(f"[正常] {symbol} 現價 {price:.2f}（區間：{lower} ~ {upper}）")
 

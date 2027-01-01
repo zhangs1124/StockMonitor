@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1.4.0" />
+  <link rel="stylesheet" href="./styles.css?v=1.5.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -126,8 +126,17 @@
 
       <!-- 已登入主畫面 -->
       <section class="dashboard-view" id="dashboard-view" hidden>
+        <!-- 主頁面分頁切換 -->
+        <div class="view-switcher" role="tablist" aria-label="切換主頁面">
+          <button type="button" class="view-tab is-active" data-view="rules" role="tab" aria-selected="true">監控清單</button>
+          <button type="button" class="view-tab" data-view="logs" role="tab" aria-selected="false">
+            <span>觸發紀錄</span>
+            <span class="pill pill-peach view-tab-badge" id="logs-count-badge">0</span>
+          </button>
+        </div>
+
         <!-- 頁面標題與主要操作 -->
-        <div class="page-head">
+        <div class="page-head" id="rules-section-head">
           <div>
             <h1 class="page-title">我的監控清單</h1>
             <p class="muted-text page-subtitle">
@@ -165,7 +174,7 @@
         </div>
 
         <!-- 資料庫清單容器 -->
-        <div class="workspace-card rules-shell">
+        <div class="workspace-card rules-shell" id="rules-panel">
           <div class="rules-toolbar">
             <div class="filter-tabs" role="tablist" aria-label="篩選監控狀態">
               <button type="button" class="tab-btn is-active" data-filter="all" role="tab" aria-selected="true">全部</button>
@@ -198,12 +207,54 @@
             <button type="button" class="btn btn-primary" id="btn-empty-add">新增第一筆監控</button>
           </div>
         </div>
+
+        <!-- 觸發紀錄 Log 頁面 -->
+        <div id="logs-panel" hidden>
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">觸發紀錄</h1>
+              <p class="muted-text page-subtitle">
+                每次股價突破上限或跌破下限時，排程會自動在此記錄價格、時間與 Email / Telegram 通知狀態（僅限本人檢視）。
+              </p>
+            </div>
+          </div>
+
+          <div class="workspace-card rules-shell">
+            <div class="rules-toolbar">
+              <div class="filter-tabs" role="tablist" aria-label="篩選觸發方向">
+                <button type="button" class="log-tab-btn tab-btn is-active" data-log-filter="all" role="tab" aria-selected="true">全部</button>
+                <button type="button" class="log-tab-btn tab-btn" data-log-filter="upper" role="tab" aria-selected="false">突破上限</button>
+                <button type="button" class="log-tab-btn tab-btn" data-log-filter="lower" role="tab" aria-selected="false">跌破下限</button>
+              </div>
+              <div class="search-box">
+                <input id="log-search-input" type="search" placeholder="搜尋代號或名稱" aria-label="搜尋觸發紀錄" />
+              </div>
+            </div>
+
+            <div class="logs-header" aria-hidden="true">
+              <span>觸發時間</span>
+              <span>標的</span>
+              <span>方向</span>
+              <span>當時價格</span>
+              <span>設定門檻</span>
+              <span class="align-right">通知狀態</span>
+            </div>
+
+            <div id="logs-list" class="rules-list"></div>
+
+            <div class="empty-state" id="logs-empty-state" hidden>
+              <div class="empty-icon" aria-hidden="true">🔔</div>
+              <h3 id="logs-empty-title">目前還沒有觸發紀錄</h3>
+              <p class="muted-text" id="logs-empty-desc">當盤中排程偵測到股價突破上限或跌破下限時，觸發與寄信結果會自動顯示在這裡。</p>
+            </div>
+          </div>
+        </div>
       </section>
     </main>
 
     <footer class="site-footer">
       <div class="container footer-inner">
-        <span>StockMonitor · <strong id="app-version-label">v1.4.0</strong> · 更新於 <span id="app-updated-label">2027-01-01 11:33</span></span>
+        <span>StockMonitor · <strong id="app-version-label">v1.5.0</strong> · 更新於 <span id="app-updated-label">2027-01-01 11:41</span></span>
         <span class="muted-text">資料來源：TWSE / TPEx 官方公開報價 · 排程：GitHub Actions</span>
       </div>
     </footer>
@@ -315,6 +366,6 @@
   <!-- Toast 通知容器 -->
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
 
-  <script type="module" src="./app.js?v=1.4.0"></script>
+  <script type="module" src="./app.js?v=1.5.0"></script>
 </body>
 </html>

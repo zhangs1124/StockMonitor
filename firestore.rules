@@ -32,6 +32,21 @@ rules_version = '2';
 //   - lastPrice: number | null (must be null or omitted on create; immutable on update)
 //   - lastCheckedAt: timestamp | null (must be null or omitted on create; immutable on update)
 //
+// Collection: users/{userId}/alert_logs/{logId}
+// Document ID: Auto-generated ID
+// Backend-only (written exclusively by GitHub Actions Admin SDK; clients can only read their own logs):
+//   - symbol: string - 台股/ETF 代號
+//   - name: string - 標的名稱
+//   - market: string - 市場別
+//   - direction: 'upper' | 'lower' - 觸發方向
+//   - price: number - 觸發時價格
+//   - threshold: number - 觸發門檻價格
+//   - emailSent: bool - Email 是否寄送成功
+//   - telegramSent: bool - Telegram 是否寄送成功
+//   - emailTo: string | null - 寄送 Email 位址（PII）
+//   - ruleId: string - 對應的監控規則 ID
+//   - triggeredAt: timestamp - 觸發時間
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -206,6 +221,12 @@ service cloud.firestore {
                            'lastCheckedAt'
                          ]);
         allow delete: if isOwner(userId);
+      }
+
+      // 使用者的觸發與通知紀錄（僅限本人讀取；僅後端 GitHub Actions Admin SDK 可寫入，禁止前端竄改或刪除）
+      match /alert_logs/{logId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
       }
     }
 
