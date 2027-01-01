@@ -634,6 +634,51 @@ code {
   box-shadow: var(--focus-ring);
 }
 
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.refresh-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.refresh-label {
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.refresh-select {
+  height: 36px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 0.85rem;
+}
+
+.refresh-select:focus {
+  outline: none;
+  border-color: var(--link-blue);
+  box-shadow: var(--focus-ring);
+}
+
+.refresh-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
+  color: var(--ink-subtle);
+  white-space: nowrap;
+}
+
 .rules-header,
 .rule-row {
   display: grid;

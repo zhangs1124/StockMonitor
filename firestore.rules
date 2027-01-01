@@ -10,6 +10,7 @@ rules_version = '2';
 //   - telegramChatId: string | null (optional, length <= 64) - 使用者 Telegram Chat ID（PII）
 //   - displayName: string | null (optional, length <= 100) - 顯示名稱
 //   - email: string | null (optional, length <= 254, email format when non-empty) - 電子信箱（PII）
+//   - autoRefreshMinutes: number | null (optional, enum: 0 | 1 | 5 | 15 | 30) - 網頁畫面自動整理間隔（分鐘，0 代表關閉）
 //   - updatedAt: timestamp (required, must equal request.time) - 最後更新時間（需使用 serverTimestamp()）
 //
 // Collection: users/{userId}/watch_rules/{ruleId}
@@ -183,11 +184,12 @@ service cloud.firestore {
 
     // 驗證使用者個人設定文件
     function isValidUserProfile(data) {
-      return hasOnlyAllowedFields(data, ['telegramChatId', 'displayName', 'email', 'updatedAt']) &&
+      return hasOnlyAllowedFields(data, ['telegramChatId', 'displayName', 'email', 'autoRefreshMinutes', 'updatedAt']) &&
              hasRequiredFields(data, ['updatedAt']) &&
              isValidNullableString(data, 'telegramChatId', 64) &&
              isValidNullableString(data, 'displayName', 100) &&
              isValidNullableEmail(data, 'email', 254) &&
+             (!('autoRefreshMinutes' in data) || data.autoRefreshMinutes == null || (data.autoRefreshMinutes is number && data.autoRefreshMinutes in [0, 1, 5, 15, 30])) &&
              data.updatedAt is timestamp &&
              data.updatedAt == request.time;
     }

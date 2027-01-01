@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1.8.0" />
+  <link rel="stylesheet" href="./styles.css?v=1.9.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -185,8 +185,22 @@
               <button type="button" class="tab-btn" data-filter="enabled" role="tab" aria-selected="false">監控中</button>
               <button type="button" class="tab-btn" data-filter="paused" role="tab" aria-selected="false">已暫停</button>
             </div>
-            <div class="search-box">
-              <input id="search-input" type="search" placeholder="搜尋代號或名稱（如 0050）" aria-label="搜尋標的" />
+            <div class="toolbar-right">
+              <div class="refresh-control">
+                <label for="auto-refresh-select" class="refresh-label">自動整理</label>
+                <select id="auto-refresh-select" class="refresh-select" aria-label="設定個人網頁自動整理時間">
+                  <option value="0">關閉</option>
+                  <option value="1">1 分鐘</option>
+                  <option value="5">5 分鐘</option>
+                  <option value="15">15 分鐘</option>
+                  <option value="30">30 分鐘</option>
+                </select>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-manual-refresh" title="立即重新抓取最新參考價">↻ 整理</button>
+                <span class="refresh-time" id="last-refresh-label">尚未整理</span>
+              </div>
+              <div class="search-box">
+                <input id="search-input" type="search" placeholder="搜尋代號或名稱（如 0050）" aria-label="搜尋標的" />
+              </div>
             </div>
           </div>
 
@@ -333,7 +347,7 @@
 
     <footer class="site-footer">
       <div class="container footer-inner">
-        <span>StockMonitor · <strong id="app-version-label">v1.8.0</strong> · 更新於 <span id="app-updated-label">2027-01-01 17:32</span></span>
+        <span>StockMonitor · <strong id="app-version-label">v1.9.0</strong> · 更新於 <span id="app-updated-label">2027-01-01 17:36</span></span>
         <span class="muted-text">資料來源：TWSE / TPEx 官方公開報價 · 排程：GitHub Actions</span>
       </div>
     </footer>
@@ -445,6 +459,6 @@
   <!-- Toast 通知容器 -->
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
 
-  <script type="module" src="./app.js?v=1.8.0"></script>
+  <script type="module" src="./app.js?v=1.9.0"></script>
 </body>
 </html>

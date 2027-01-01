@@ -1,8 +1,8 @@
 // StockMonitor 前端主程式（Firebase JS SDK v10.14.1 + 本機 Demo 降級模式）
 import { TW_STOCK_LIST } from "./tw-stocks.js?v=1.2.0";
 
-const APP_VERSION = "v1.8.0";
-const APP_UPDATED_AT = "2027-01-01 17:32";
+const APP_VERSION = "v1.9.0";
+const APP_UPDATED_AT = "2027-01-01 17:36";
 const ADMIN_EMAIL = "zhangj1124@gmail.com";
 
 const SYMBOL_REGEX = /^[0-9A-Z]{4,8}$/;
@@ -48,6 +48,9 @@ const el = {
   btnAddRule: document.getElementById("btn-add-rule"),
   btnEmptyAdd: document.getElementById("btn-empty-add"),
   searchInput: document.getElementById("search-input"),
+  autoRefreshSelect: document.getElementById("auto-refresh-select"),
+  btnManualRefresh: document.getElementById("btn-manual-refresh"),
+  lastRefreshLabel: document.getElementById("last-refresh-label"),
   filterTabs: document.querySelectorAll(".tab-btn[data-filter]"),
   viewTabs: document.querySelectorAll(".view-tab[data-view]"),
   rulesSectionHead: document.getElementById("rules-section-head"),
@@ -117,7 +120,8 @@ const state = {
   mode: "loading", // "firebase" | "demo"
   isSignUpMode: false,
   user: null,
-  profile: { telegramChatId: "" },
+  profile: { telegramChatId: "", autoRefreshMinutes: 0 },
+  autoRefreshTimerId: null,
   rules: [],
   logs: [],
   runLogs: [],
@@ -558,6 +562,7 @@ function renderRules() {
           <div class="meta-cell">
             <span class="pill pill-lavender">${escapeHtml(marketLabel(rule.market))}</span>
             <span>冷卻 ${escapeHtml(rule.cooldownMinutes ?? 60)} 分</span>
+            <span class="status-sub" style="width:100%;">檢查：${escapeHtml(rule.lastCheckedAt ? formatTime(rule.lastCheckedAt) : "尚未檢查")}</span>
             <span class="status-sub" style="width:100%;">觸發：${escapeHtml(formatTime(rule.lastTriggeredAt))}</span>
           </div>
 
@@ -763,19 +768,23 @@ async function loadUserProfile(user) {
     const snap = await dbMod.getDoc(ref);
     if (snap.exists()) {
       const data = snap.data();
-      state.profile = { telegramChatId: data.telegramChatId || "" };
+      const mins = [0, 1, 5, 15, 30].includes(Number(data.autoRefreshMinutes)) ? Number(data.autoRefreshMinutes) : 0;
+      state.profile = { telegramChatId: data.telegramChatId || "", autoRefreshMinutes: mins };
     } else {
-      state.profile = { telegramChatId: "" };
+      state.profile = { telegramChatId: "", autoRefreshMinutes: 0 };
       await dbMod.setDoc(ref, {
         displayName: user.displayName || null,
         email: user.email || null,
         telegramChatId: null,
+        autoRefreshMinutes: 0,
         updatedAt: dbMod.serverTimestamp()
       });
     }
   } catch (err) {
     console.error("讀取使用者設定失敗：", err);
   }
+  if (el.autoRefreshSelect) el.autoRefreshSelect.value = String(state.profile.autoRefreshMinutes || 0);
+  applyAutoRefreshTimer();
   updateUserHeader();
 }
 
@@ -1033,6 +1042,88 @@ function getStockDetailLinks(symbol, market) {
     { label: "Goodinfo!", url: `https://goodinfo.tw/tw/StockDetail.asp?STOCK_ID=${encodeURIComponent(sym)}` },
     { label: "玩股網", url: `https://www.wantgoo.com/stock/${encodeURIComponent(sym)}` }
   ];
+}
+
+function updateLastRefreshLabel() {
+  if (!el.lastRefreshLabel) return;
+  const nowStr = new Date().toLocaleTimeString("zh-TW", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false
+  });
+  el.lastRefreshLabel.textContent = `整理 ${nowStr}`;
+}
+
+function applyAutoRefreshTimer() {
+  if (state.autoRefreshTimerId) {
+    window.clearInterval(state.autoRefreshTimerId);
+    state.autoRefreshTimerId = null;
+  }
+  const mins = Number(state.profile.autoRefreshMinutes || 0);
+  if (mins > 0) {
+    state.autoRefreshTimerId = window.setInterval(() => {
+      refreshQuotesNow(true, false);
+    }, mins * 60 * 1000);
+  }
+}
+
+async function refreshQuotesNow(force = false, showNotify = true) {
+  if (el.btnManualRefresh) el.btnManualRefresh.disabled = true;
+  try {
+    if (force) {
+      twseQuotesMap.clear();
+      try {
+        window.localStorage.removeItem(TWSE_CACHE_KEY);
+      } catch {
+        // 忽略清除快取錯誤
+      }
+    }
+    await loadTwseReferenceQuotes();
+    renderRules();
+    updateLastRefreshLabel();
+    if (showNotify) showToast("已重新整理最新參考價");
+  } finally {
+    if (el.btnManualRefresh) el.btnManualRefresh.disabled = false;
+  }
+}
+
+if (el.autoRefreshSelect) {
+  el.autoRefreshSelect.addEventListener("change", async () => {
+    const mins = Number(el.autoRefreshSelect.value);
+    state.profile.autoRefreshMinutes = [0, 1, 5, 15, 30].includes(mins) ? mins : 0;
+    applyAutoRefreshTimer();
+    const labelText = state.profile.autoRefreshMinutes > 0
+      ? `已設定每 ${state.profile.autoRefreshMinutes} 分鐘自動整理`
+      : "已關閉網頁自動整理";
+
+    if (state.mode === "demo") {
+      saveDemoState();
+      showToast(labelText);
+      return;
+    }
+    try {
+      const { db, dbMod } = state.fb;
+      await dbMod.setDoc(
+        dbMod.doc(db, "users", state.user.uid),
+        {
+          autoRefreshMinutes: state.profile.autoRefreshMinutes,
+          updatedAt: dbMod.serverTimestamp()
+        },
+        { merge: true }
+      );
+      showToast(labelText);
+    } catch (err) {
+      console.error("儲存自動整理設定失敗：", err);
+      showToast("儲存自動整理設定失敗", true);
+    }
+  });
+}
+
+if (el.btnManualRefresh) {
+  el.btnManualRefresh.addEventListener("click", () => {
+    refreshQuotesNow(true, true);
+  });
 }
 
 // 載入 TWSE 官方 OpenAPI 最新收盤價（支援 CORS *，快取 1 小時）
