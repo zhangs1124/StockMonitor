@@ -949,6 +949,87 @@ code {
   white-space: nowrap;
 }
 
+/* Symbol Preview Card */
+.symbol-preview-card {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-warm);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.preview-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.preview-title {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--ink-primary);
+  margin-right: 6px;
+}
+
+.preview-price-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.preview-price-label {
+  font-size: 0.78rem;
+  color: var(--ink-subtle);
+}
+
+.preview-price {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--ink-primary);
+}
+
+.preview-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.preview-link-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-strong);
+  color: var(--link-blue);
+  font-size: 0.8rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.preview-link-pill:hover {
+  background: var(--bg-soft-blue);
+  border-color: var(--link-blue);
+}
+
+.rule-symbol-link {
+  text-decoration: none;
+  color: var(--ink-primary);
+}
+
+.rule-symbol-link:hover {
+  color: var(--link-blue);
+  text-decoration: underline;
+}
+
 .form-error {
   margin: 0;
   padding: 10px 12px;

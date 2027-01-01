@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import json
 import os
+import smtplib
 import sys
 import time
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 from typing import Any
 
 import firebase_admin
@@ -167,6 +169,41 @@ def send_telegram_message(bot_token: str, chat_id: str, text: str) -> bool:
         return False
 
 
+def send_email_message(
+    smtp_host: str,
+    smtp_port: int,
+    smtp_user: str,
+    smtp_password: str,
+    to_email: str,
+    subject: str,
+    body: str,
+) -> bool:
+    """透過 SMTP（如 Gmail 應用程式密碼）寄送 Email 提醒。"""
+    if not (smtp_host and smtp_user and smtp_password and to_email):
+        return False
+
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = smtp_user
+    msg["To"] = to_email
+    msg.set_content(body)
+
+    try:
+        if smtp_port == 465:
+            with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=15) as server:
+                server.login(smtp_user, smtp_password)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
+                server.starttls()
+                server.login(smtp_user, smtp_password)
+                server.send_message(msg)
+        return True
+    except Exception as exc:
+        print(f"[錯誤] 寄送 Email 通知失敗 (to={to_email}): {exc}")
+        return False
+
+
 def is_in_cooldown(
     last_triggered_at: Any,
     last_direction: str | None,
@@ -200,6 +237,14 @@ def main() -> int:
 
     bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     default_chat_id = os.environ.get("TELEGRAM_DEFAULT_CHAT_ID", "").strip()
+    smtp_host = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip()
+    smtp_port = int(os.environ.get("SMTP_PORT", "465").strip() or "465")
+    smtp_user = os.environ.get("SMTP_USER", "").strip()
+    smtp_password = os.environ.get("SMTP_PASSWORD", "").strip()
+    email_default_to = os.environ.get("EMAIL_DEFAULT_TO", "").strip()
+
+    email_enabled = bool(smtp_host and smtp_user and smtp_password)
+    print(f"通知通道狀態：Telegram={'啟用' if bot_token else '未設定'} / Email={'啟用' if email_enabled else '未設定'}")
 
     db = init_firestore()
 
@@ -241,15 +286,16 @@ def main() -> int:
             "data": data,
         })
 
-    # 3. 讀取各使用者的 telegramChatId
-    user_chat_ids: dict[str, str] = {}
+    # 3. 讀取各使用者的 telegramChatId 與 email
+    user_profiles: dict[str, dict[str, str]] = {}
     for uid in user_ids:
         user_snap = db.collection("users").document(uid).get()
         if user_snap.exists:
             udata = user_snap.to_dict() or {}
-            cid = str(udata.get("telegramChatId") or "").strip()
-            if cid:
-                user_chat_ids[uid] = cid
+            user_profiles[uid] = {
+                "telegramChatId": str(udata.get("telegramChatId") or "").strip(),
+                "email": str(udata.get("email") or "").strip(),
+            }
 
     # 4. 統一向 TWSE MIS 查詢不重複標的報價
     print(f"正在查詢 {len(symbol_market_map)} 檔不重複標的：{', '.join(sorted(symbol_market_map.keys()))}")
@@ -296,24 +342,44 @@ def main() -> int:
             if in_cooldown:
                 print(f"[冷卻中] {symbol} 現價 {price:.2f}（{direction}）仍在 {cooldown_minutes} 分鐘冷卻期內。")
             else:
-                chat_id = user_chat_ids.get(item["uid"]) or default_chat_id
+                profile = user_profiles.get(item["uid"], {})
+                chat_id = profile.get("telegramChatId") or default_chat_id
+                to_email = profile.get("email") or email_default_to
                 display_name = str(data.get("name") or quote.get("name") or "").strip()
                 label = f"{symbol} {display_name}".strip()
                 arrow = "突破上限 🔺" if direction == "upper" else "跌破下限 🔻"
+                suffix = ".TWO" if quote.get("exchange") == "otc" else ".TW"
+                detail_url = f"https://tw.stock.yahoo.com/quote/{symbol}{suffix}"
                 msg = (
                     f"【台股監控提醒】{arrow}\n"
                     f"標的：{label}\n"
                     f"目前價格：NT$ {price:.2f}\n"
                     f"設定門檻：NT$ {threshold:.2f}\n"
                     f"時間：{now_tw.strftime('%Y-%m-%d %H:%M')} (台北時間)\n"
+                    f"詳細報價：{detail_url}\n"
                     f"冷卻提醒：同方向 {cooldown_minutes} 分鐘內不再重複通知"
                 )
-                sent = send_telegram_message(bot_token, chat_id, msg)
-                if sent:
+                tg_sent = False
+                if bot_token and chat_id:
+                    tg_sent = send_telegram_message(bot_token, chat_id, msg)
+                    if tg_sent:
+                        print(f"[已推播 TG] {label} 現價 {price:.2f} -> chat_id={chat_id}")
+
+                email_sent = False
+                if email_enabled and to_email:
+                    subject = f"[StockMonitor] {label} {arrow} NT$ {price:.2f}"
+                    email_sent = send_email_message(
+                        smtp_host, smtp_port, smtp_user, smtp_password, to_email, subject, msg
+                    )
+                    if email_sent:
+                        print(f"[已寄信] {label} 現價 {price:.2f} -> {to_email}")
+
+                if tg_sent or email_sent:
                     triggered_count += 1
                     update_payload["lastTriggeredAt"] = firestore.SERVER_TIMESTAMP
                     update_payload["lastTriggeredDirection"] = direction
-                    print(f"[已推播] {label} 現價 {price:.2f} -> chat_id={chat_id}")
+                elif not bot_token and not email_enabled:
+                    print(f"[達標待通知] {label} 現價 {price:.2f}（尚未設定 Email 或 Telegram Secrets）")
         else:
             print(f"[正常] {symbol} 現價 {price:.2f}（區間：{lower} ~ {upper}）")
 

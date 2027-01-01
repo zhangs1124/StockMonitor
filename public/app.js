@@ -1,8 +1,8 @@
 // StockMonitor 前端主程式（Firebase JS SDK v10.14.1 + 本機 Demo 降級模式）
 import { TW_STOCK_LIST } from "./tw-stocks.js?v=1.2.0";
 
-const APP_VERSION = "v1.2.0";
-const APP_UPDATED_AT = "2027-01-01 11:26";
+const APP_VERSION = "v1.3.0";
+const APP_UPDATED_AT = "2027-01-01 11:30";
 
 const SYMBOL_REGEX = /^[0-9A-Z]{4,8}$/;
 const DEMO_STORAGE_KEY = "stockmonitor_demo_state_v1";
@@ -55,6 +55,11 @@ const el = {
   ruleSymbol: document.getElementById("rule-symbol"),
   symbolSuggestions: document.getElementById("symbol-suggestions"),
   symbolMatchHint: document.getElementById("symbol-match-hint"),
+  symbolPreviewCard: document.getElementById("symbol-preview-card"),
+  previewTitle: document.getElementById("preview-title"),
+  previewMarket: document.getElementById("preview-market"),
+  previewPrice: document.getElementById("preview-price"),
+  previewLinks: document.getElementById("preview-links"),
   ruleMarket: document.getElementById("rule-market"),
   ruleName: document.getElementById("rule-name"),
   ruleUpper: document.getElementById("rule-upper"),
@@ -237,7 +242,7 @@ function renderRules() {
         <div class="rule-row ${rule.enabled ? "" : "is-paused"}" data-id="${escapeHtml(rule.id)}">
           <div class="rule-symbol-wrap">
             <div class="rule-symbol-line">
-              <span class="rule-symbol">${escapeHtml(rule.symbol)}</span>
+              <a class="rule-symbol rule-symbol-link" href="${escapeHtml(getYahooQuoteUrl(rule.symbol, rule.market))}" target="_blank" rel="noopener noreferrer" title="在 Yahoo 股市查看 ${escapeHtml(rule.symbol)} 詳細報價">${escapeHtml(rule.symbol)} ↗</a>
               ${statusPill}
             </div>
             <span class="rule-name">${escapeHtml(rule.name || "台股 / ETF 監控規則")}</span>
@@ -573,11 +578,62 @@ function updateSymbolHint(rawValue) {
   el.symbolMatchHint.textContent = "請從下拉清單選擇標的，或輸入 4～8 碼英數字代號";
 }
 
+function getYahooQuoteUrl(symbol, market) {
+  const sym = String(symbol || "").trim().toUpperCase();
+  const suffix = market === "otc" ? ".TWO" : ".TW";
+  return `https://tw.stock.yahoo.com/quote/${encodeURIComponent(sym + suffix)}`;
+}
+
+function getStockDetailLinks(symbol, market) {
+  const sym = String(symbol || "").trim().toUpperCase();
+  return [
+    { label: "Yahoo 股市", url: getYahooQuoteUrl(sym, market) },
+    { label: "Goodinfo!", url: `https://goodinfo.tw/tw/StockDetail.asp?STOCK_ID=${encodeURIComponent(sym)}` },
+    { label: "玩股網", url: `https://www.wantgoo.com/stock/${encodeURIComponent(sym)}` }
+  ];
+}
+
+function renderSymbolPreview(symbol, name, market) {
+  const sym = String(symbol || "").trim().toUpperCase();
+  if (!SYMBOL_REGEX.test(sym)) {
+    el.symbolPreviewCard.hidden = true;
+    return;
+  }
+
+  const known = STOCK_MAP.get(sym);
+  const resolvedMarket = market && market !== "auto" ? market : known?.market || "tse";
+  const resolvedName = (name || known?.name || "").trim();
+
+  el.previewTitle.textContent = resolvedName ? `${sym} ${resolvedName}` : sym;
+  el.previewMarket.textContent = marketLabel(resolvedMarket);
+
+  // 先從目前監控清單中尋找是否已有排程抓過的最新參考價
+  const existingRule = state.rules.find((r) => (r.symbol || "").toUpperCase() === sym && r.lastPrice != null);
+  if (existingRule) {
+    el.previewPrice.textContent = formatPrice(existingRule.lastPrice);
+  } else {
+    el.previewPrice.textContent = "盤中排程抓取（點下方連結看即時價）";
+  }
+
+  const links = getStockDetailLinks(sym, resolvedMarket);
+  el.previewLinks.innerHTML = links
+    .map(
+      (link) => `
+      <a class="preview-link-pill" href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer">
+        ${escapeHtml(link.label)} ↗
+      </a>
+    `
+    )
+    .join("");
+  el.symbolPreviewCard.hidden = false;
+}
+
 function selectStockSuggestion(item) {
   el.ruleSymbol.value = item.symbol;
   el.ruleName.value = item.name;
   el.ruleMarket.value = item.market;
   updateSymbolHint(item.symbol);
+  renderSymbolPreview(item.symbol, item.name, item.market);
   hideSuggestions();
   el.ruleUpper.focus();
 }
@@ -641,6 +697,11 @@ el.ruleSymbol.addEventListener("input", () => {
     if (!el.ruleName.value.trim()) el.ruleName.value = exact.name;
     if (el.ruleMarket.value === "auto") el.ruleMarket.value = exact.market;
   }
+  renderSymbolPreview(val, el.ruleName.value, el.ruleMarket.value);
+});
+
+el.ruleMarket.addEventListener("change", () => {
+  renderSymbolPreview(el.ruleSymbol.value, el.ruleName.value, el.ruleMarket.value);
 });
 
 el.ruleSymbol.addEventListener("keydown", (e) => {
@@ -691,6 +752,7 @@ function openRuleModal(rule = null) {
     el.ruleLower.value = rule.lowerPrice ?? "";
     el.ruleCooldown.value = rule.cooldownMinutes ?? 60;
     updateSymbolHint(rule.symbol || "");
+    renderSymbolPreview(rule.symbol || "", rule.name || "", rule.market || "auto");
   } else {
     el.ruleModalTitle.textContent = "新增監控標的";
     el.ruleForm.reset();
@@ -698,6 +760,7 @@ function openRuleModal(rule = null) {
     el.ruleMarket.value = "auto";
     el.ruleCooldown.value = 60;
     updateSymbolHint("");
+    el.symbolPreviewCard.hidden = true;
   }
   el.ruleModal.hidden = false;
   el.ruleSymbol.focus();
