@@ -1,8 +1,8 @@
 // StockMonitor 前端主程式（Firebase JS SDK v10.14.1 + 本機 Demo 降級模式）
 import { TW_STOCK_LIST } from "./tw-stocks.js?v=1.2.0";
 
-const APP_VERSION = "v1.9.0";
-const APP_UPDATED_AT = "2027-01-01 17:36";
+const APP_VERSION = "v1.9.1";
+const APP_UPDATED_AT = "2027-01-01 18:19";
 const ADMIN_EMAIL = "zhangj1124@gmail.com";
 
 const SYMBOL_REGEX = /^[0-9A-Z]{4,8}$/;
@@ -678,6 +678,7 @@ function enterDemoDashboard(displayName = "示範帳號") {
   switchActiveView("rules");
   renderRules();
   renderLogs();
+  updateLastRefreshLabel();
 }
 
 // =========================================================================
@@ -756,7 +757,10 @@ async function bootstrap() {
     subscribeLogs(user.uid);
     subscribeRunLogs(user.uid);
     if (state.isAdmin) subscribeAdminData();
-    loadTwseReferenceQuotes().then(() => renderRules());
+    loadTwseReferenceQuotes().then(() => {
+      renderRules();
+      updateLastRefreshLabel();
+    });
   });
 }
 
