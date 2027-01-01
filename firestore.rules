@@ -1,0 +1,217 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users/{userId}
+// Document ID: Firebase Auth UID
+// Fields:
+//   - telegramChatId: string | null (optional, length <= 64) - 使用者 Telegram Chat ID（PII）
+//   - displayName: string | null (optional, length <= 100) - 顯示名稱
+//   - email: string | null (optional, length <= 254, email format when non-empty) - 電子信箱（PII）
+//   - updatedAt: timestamp (required, must equal request.time) - 最後更新時間（需使用 serverTimestamp()）
+//
+// Collection: users/{userId}/watch_rules/{ruleId}
+// Document ID: Auto-generated ID or rule identifier
+// Client-writable fields:
+//   - symbol: string (required, length 4..16 before trim, trimmed matches ^[0-9A-Z]{4,8}$) - 台股/ETF 代號
+//   - name: string (optional, length <= 50, empty string allowed) - 標的名稱
+//   - market: string (optional, enum: 'tse' | 'otc' | 'auto') - 市場別
+//   - upperPrice: number | null (optional, if number: 0 < value <= 1000000) - 高價提醒門檻
+//   - lowerPrice: number | null (optional, if number: 0 < value <= 1000000) - 低價提醒門檻
+//     * Business rule: upperPrice and lowerPrice cannot both be null/omitted.
+//     * Business rule: if both are numbers, upperPrice > lowerPrice.
+//   - enabled: bool (required) - 是否啟用監控
+//   - cooldownMinutes: number (required, 5 <= value <= 10080) - 通知冷卻時間（分鐘）
+//   - updatedAt: timestamp (required, must equal request.time) - 最後更新時間（需使用 serverTimestamp()）
+//
+// Backend-only fields (written exclusively by GitHub Actions Admin SDK; clients cannot set/modify):
+//   - lastTriggeredAt: timestamp | null (must be null or omitted on create; immutable on update)
+//   - lastTriggeredDirection: 'upper' | 'lower' | null (must be null or omitted on create; immutable on update)
+//   - lastPrice: number | null (must be null or omitted on create; immutable on update)
+//   - lastCheckedAt: timestamp | null (must be null or omitted on create; immutable on update)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // 檢查使用者是否已登入
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // 檢查目前登入者是否為指定 userId 的本人
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // 檢查文件包含所有必填欄位
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // 檢查文件僅包含允許的欄位（防止 Schema Pollution）
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // 檢查更新時不可變欄位未被新增、修改或刪除
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // 檢查選填且可為 null 的字串欄位型別與長度
+    function isValidNullableString(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // 檢查 Email 格式
+    function isValidEmail(email) {
+      return email is string &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // 檢查選填且可為 null 的 Email 欄位（空字串或合法 Email）
+    function isValidNullableEmail(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string &&
+              data[field].size() <= maxLen &&
+              (data[field].size() == 0 || isValidEmail(data[field])));
+    }
+
+    // 檢查價格欄位是否合法（未提供、null，或介於 (0, 1000000] 的數值；同時防禦 NaN/Infinity）
+    function isValidOptionalPrice(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is number && data[field] > 0 && data[field] <= 1000000);
+    }
+
+    // 判斷價格欄位是否為有效的正數
+    function hasNumericPrice(data, field) {
+      return (field in data) && data[field] is number && data[field] > 0;
+    }
+
+    // 檢查後端排程欄位在建立時必須為 null 或不提供
+    function areBackendFieldsNullOnCreate(data) {
+      return (!('lastTriggeredAt' in data) || data.lastTriggeredAt == null) &&
+             (!('lastTriggeredDirection' in data) || data.lastTriggeredDirection == null) &&
+             (!('lastPrice' in data) || data.lastPrice == null) &&
+             (!('lastCheckedAt' in data) || data.lastCheckedAt == null);
+    }
+
+    // 檢查後端排程欄位的型別與範圍（更新時既有資料需維持合法）
+    function hasValidBackendFields(data) {
+      return (!('lastTriggeredAt' in data) || data.lastTriggeredAt == null || data.lastTriggeredAt is timestamp) &&
+             (!('lastTriggeredDirection' in data) || data.lastTriggeredDirection == null || (data.lastTriggeredDirection is string && data.lastTriggeredDirection in ['upper', 'lower'])) &&
+             isValidOptionalPrice(data, 'lastPrice') &&
+             (!('lastCheckedAt' in data) || data.lastCheckedAt == null || data.lastCheckedAt is timestamp);
+    }
+
+    // ===============================================================
+    // Domain Validators (於 create 與 update 共同呼叫，防止 Update Bypass)
+    // ===============================================================
+
+    // 驗證使用者個人設定文件
+    function isValidUserProfile(data) {
+      return hasOnlyAllowedFields(data, ['telegramChatId', 'displayName', 'email', 'updatedAt']) &&
+             hasRequiredFields(data, ['updatedAt']) &&
+             isValidNullableString(data, 'telegramChatId', 64) &&
+             isValidNullableString(data, 'displayName', 100) &&
+             isValidNullableEmail(data, 'email', 254) &&
+             data.updatedAt is timestamp &&
+             data.updatedAt == request.time;
+    }
+
+    // 驗證台股/ETF 監控規則文件
+    function isValidWatchRule(data) {
+      let allowedFields = [
+        'symbol',
+        'name',
+        'market',
+        'upperPrice',
+        'lowerPrice',
+        'enabled',
+        'cooldownMinutes',
+        'updatedAt',
+        'lastTriggeredAt',
+        'lastTriggeredDirection',
+        'lastPrice',
+        'lastCheckedAt'
+      ];
+      let hasUpper = hasNumericPrice(data, 'upperPrice');
+      let hasLower = hasNumericPrice(data, 'lowerPrice');
+
+      return hasOnlyAllowedFields(data, allowedFields) &&
+             hasRequiredFields(data, ['symbol', 'enabled', 'cooldownMinutes', 'updatedAt']) &&
+             // symbol：先限制總長度避免超長空白字串 DoS，再去除空白驗證台股/ETF 代號格式
+             data.symbol is string &&
+             data.symbol.size() >= 4 &&
+             data.symbol.size() <= 16 &&
+             data.symbol.trim().matches('^[0-9A-Z]{4,8}$') &&
+             // name：選填，可為空字串，長度 <= 50
+             (!('name' in data) || (data.name is string && data.name.size() <= 50)) &&
+             // market：選填，若存在僅允許 'tse' | 'otc' | 'auto'
+             (!('market' in data) || (data.market is string && data.market in ['tse', 'otc', 'auto'])) &&
+             // 價格門檻型別與合理範圍檢查
+             isValidOptionalPrice(data, 'upperPrice') &&
+             isValidOptionalPrice(data, 'lowerPrice') &&
+             // 業務規則：高低價門檻不可同時為 null/省略；若皆有值則 upperPrice > lowerPrice
+             (hasUpper || hasLower) &&
+             (!(hasUpper && hasLower) || data.upperPrice > data.lowerPrice) &&
+             // enabled：必填布林值
+             data.enabled is bool &&
+             // cooldownMinutes：必填數值，介於 5 到 10080 分鐘（7 天）之間
+             data.cooldownMinutes is number &&
+             data.cooldownMinutes >= 5 &&
+             data.cooldownMinutes <= 10080 &&
+             // updatedAt：必填 timestamp，強制與伺服器時間一致
+             data.updatedAt is timestamp &&
+             data.updatedAt == request.time &&
+             // 後端專用欄位型別檢查
+             hasValidBackendFields(data);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 使用者個人設定（包含 email、telegramChatId 等 PII，僅限本人讀寫；禁止前端刪除）
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUserProfile(request.resource.data);
+      allow update: if isOwner(userId) && isValidUserProfile(request.resource.data);
+      allow delete: if false;
+
+      // 使用者的台股/ETF 監控規則
+      match /watch_rules/{ruleId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidWatchRule(request.resource.data) &&
+                         areBackendFieldsNullOnCreate(request.resource.data);
+        allow update: if isOwner(userId) &&
+                         isValidWatchRule(request.resource.data) &&
+                         areImmutableFieldsUnchanged([
+                           'lastTriggeredAt',
+                           'lastTriggeredDirection',
+                           'lastPrice',
+                           'lastCheckedAt'
+                         ]);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // 預設拒絕：任何未明確允許的路徑一律禁止讀寫
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

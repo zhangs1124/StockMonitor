@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# Firebase
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+serviceAccountKey.json
+*firebase-adminsdk*.json
+
+# 保留範例檔，但實際的 firebase-config.js 可自行決定是否提交
+# 注意：公開庫中 Firebase Web Config（apiKey 等）本身可公開，安全性由 Firestore Rules 與 Auth Authorized Domains 把關
+# 真正不能提交的是 serviceAccountKey.json 與 TELEGRAM_BOT_TOKEN！
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
